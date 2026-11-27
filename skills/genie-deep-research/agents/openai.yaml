@@ -1,0 +1,4 @@
+interface:
+  display_name: "Genie Deep Research"
+  short_description: "Run multi-angle read-only research with primary citations"
+  default_prompt: "Use $genie-deep-research to investigate <topic> across relevant public sources, this repository, and Databricks assets. Keep all checks read-only, verify claims against primary sources, and include Scope searched and Unresolved sections."

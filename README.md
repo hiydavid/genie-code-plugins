@@ -14,10 +14,12 @@ Plugins and extensions for [Databricks Genie Code](https://docs.databricks.com/a
 | --- | --- |
 | [`genie-ontology-readiness`](./skills/genie-ontology-readiness/) | Evidence-backed, six-layer readiness assessment and guided remediation workflow for launching one business domain with Genie Ontology. |
 | [`genie-agent-optimization-loop`](./skills/genie-agent-optimization-loop/) | Bounded `/goal` workflow with UC-backed snapshots, benchmark QC, iterative Genie Agent tuning, safe rollback, and final audit. |
+| [`genie-deep-research`](./skills/genie-deep-research/) | Multi-angle, read-only deep research across public sources, local codebases, and Databricks assets with primary-source verification and terminal/headless synthesis. |
 
 Install a workspace skill by copying its folder to
-`Workspace/.assistant/skills/`. Skills can also be prototyped as user skills under
-`/Users/{username}/.assistant/skills/`.
+`Workspace/.assistant/skills/` (or `/Users/{username}/.assistant/skills/` for user skills).
+For Genie Code CLI, copy the skill folder to `~/.genie/skills/` (personal) or
+`.agents/skills/` in your repository (shared with your team).
 
 ## Ideas
 
