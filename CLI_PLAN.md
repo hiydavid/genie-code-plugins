@@ -21,7 +21,7 @@ This plan outlines the changes needed to make `genie-code-plugins` **Genie Code 
 
 ---
 
-## 2. `mcp/mcp-genie-agent-versioning`
+## 2. [Deferred] `mcp/mcp-genie-agent-versioning`
 
 **Files:** [`mcp/mcp-genie-agent-versioning/README.md`](./mcp/mcp-genie-agent-versioning/README.md), [`server/main.py`](./mcp/mcp-genie-agent-versioning/server/main.py), [`server/auth.py`](./mcp/mcp-genie-agent-versioning/server/auth.py), [`server/app.py`](./mcp/mcp-genie-agent-versioning/server/app.py), [`server/tools.py`](./mcp/mcp-genie-agent-versioning/server/tools.py), [`pyproject.toml`](./mcp/mcp-genie-agent-versioning/pyproject.toml).
 
@@ -115,20 +115,20 @@ Currently `genie-deep-research` is mostly a generic multi-track research harness
 
 ## Execution Steps
 
-- [ ] 1. **Confirm open decisions** (below).
+- [x] 1. **Confirm open decisions** (below; `mcp-genie-agent-versioning` deferred).
 - [x] 2. **Update repo root** — update `README.md`, add `AGENTS.md` (`.agents/skills/` symlinks intentionally skipped).
 - [x] 3. **Update `skills/genie-ontology-readiness`** — reframe `SKILL.md` and `references/` to CLI-primary / Workspace-secondary, add `agents/openai.yaml`.
 - [x] 4. **Update `skills/genie-agent-optimization-loop` & normalize `skills/genie-deep-research`** — align runtime priority, terminology, headless CLI behavior, and `agents/openai.yaml` across all three skills.
-- [ ] 5. **Update `mcp/mcp-genie-agent-versioning`** — update docs/instructions for Genie Code CLI primary + Workspace secondary, make auth/tool error text runtime-agnostic, and (if approved) implement + test local `stdio` transport mode.
+- [x] 5. **[Deferred] Update `mcp/mcp-genie-agent-versioning`** — update docs/instructions for Genie Code CLI primary + Workspace secondary, make auth/tool error text runtime-agnostic, and (if approved) implement + test local `stdio` transport mode.
 - [x] 6. **Align `ideas/README.md`** (focused scope: `ideas/README.md` only).
 - [ ] 7. **Evolve `skills/genie-deep-research` -> `skills/databricks-architecture-plan`** — rename directory, author specialized `SKILL.md`, `references/architecture-planning-playbook.md`, updated `references/research-surfaces.md`, deterministic `scripts/ref_arch_lookup.py` (with local tests), `agents/openai.yaml`, and update `README.md`.
-- [ ] 8. **Verify** — run `pytest`, `ruff`, and `pyright` in `mcp/mcp-genie-agent-versioning`, verify `scripts/ref_arch_lookup.py` tests, validate all internal Markdown links and YAML frontmatter across `skills/`, and review `git diff`.
+- [ ] 8. **Verify** — verify `scripts/ref_arch_lookup.py` tests, validate all internal Markdown links and YAML frontmatter across `skills/`, and review `git diff` (run `mcp/mcp-genie-agent-versioning` checks when Section 2 is resumed).
 
 ---
 
 ## Open Decisions Before Implementing
 
-1. **`mcp-genie-agent-versioning` transport:** Update docs/instructions only (connecting Genie Code CLI to the deployed Databricks App), or also add a **local `stdio` mode** so CLI users can run it locally with their Databricks CLI profile without deploying an App?
+1. **[Deferred] `mcp-genie-agent-versioning` transport:** Update docs/instructions only (connecting Genie Code CLI to the deployed Databricks App), or also add a **local `stdio` mode** so CLI users can run it locally with their Databricks CLI profile without deploying an App?
 2. **[Resolved] In-repo skill discovery:** Kept skills canonically under [`skills/`](./skills/) with copy/symlink install instructions in [`README.md`](./README.md); no `.agents/skills/` symlinks in this repository.
 3. **[Resolved] `ideas/` folder:** Updated [`ideas/README.md`](./ideas/README.md) only to reflect Genie Code CLI primary / Workspace Genie Code secondary; individual `ideas/0*.md` docs left untouched for now.
 4. **[Resolved] `databricks-architecture-plan` specialization:** Rename and specialize `skills/genie-deep-research/` into `skills/databricks-architecture-plan/` focused on Databricks project & architecture planning (Option A), bundle a deterministic `scripts/ref_arch_lookup.py` helper for **Genie Code CLI** (with MCP / **Workspace Genie Code** fallback), and automatically select the closest industry match from the 70 Reference Architecture boards.
