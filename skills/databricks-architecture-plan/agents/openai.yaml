@@ -1,4 +1,4 @@
 interface:
   display_name: "Databricks Architecture Plan"
-  short_description: "Plan Databricks architectures via Genie Code CLI with Reference Architectures, skills, and official docs"
-  default_prompt: "Use $databricks-architecture-plan with Databricks CLI profile <profile> (or the active profile) to run a strictly read-only Databricks architecture planning review for <project or use case> on <aws|azure|gcp> (<region>). Auto-select the closest Reference Architecture board, ground implementation details in locally installed Databricks-authored skills and official Databricks docs, inspect live Unity Catalog assets and this repository for reuse vs. net-new, evaluate key Databricks trade-offs, and return the architecture plan with Implementation Blueprint & Skill Handoff, Scope searched, and Unresolved sections without mutating files or Databricks objects."
+  short_description: "Read-only Databricks architecture planning via Genie Code CLI"
+  default_prompt: "Use $databricks-architecture-plan with Databricks CLI profile <profile> (or active profile) to run a strictly read-only Databricks architecture plan for <project or use case> on <aws|azure|gcp> (<region>), grounded in Reference Architectures, Databricks skills/docs, live Unity Catalog assets, and this repo."
