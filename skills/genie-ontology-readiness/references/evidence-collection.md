@@ -7,34 +7,43 @@ an estate-wide catalog project. Prefer current, authoritative artifacts over pro
 
 Detect the runtime before planning evidence collection:
 
-- **Genie Code Agent mode.** You act with the invoking user's Unity Catalog permissions
-  through Genie Code's tools: running SQL, reading Unity Catalog metadata, reading
-  notebooks and workspace files, and any managed MCP servers the user added. A terminal
-  and the databricks CLI are not guaranteed. Prefer the Databricks-provided Genie One MCP
-  when it is available; otherwise use the Genie One UI. Do not load `databricks-core`
-  here unless you are actually using the CLI; its profile-selection flow applies only to
-  CLI runtimes.
-- **Claude Code, Cursor, or another CLI runtime.** Load `databricks-core` first for CLI,
-  auth, and profile selection, then the product skill that owns each surface. Confirm
-  `databricks genie ask --help` works before promising CLI validation; it needs CLI
-  v1.9.0 or newer.
+- **Primary — Genie Code CLI (and compatible CLI runtimes such as Claude Code or
+  Cursor).** Load `databricks-core` first from the pre-installed
+  `~/.genie/skills/.system/` skills (or installed CLI skills) for CLI availability,
+  auth, explicit `--profile` selection, and SQL warehouse discovery, then route each
+  surface to its owning system skill (`databricks-data-discovery`,
+  `databricks-unity-catalog`, `databricks-metric-views`, `databricks-genie-agents`,
+  `databricks-unity-gateway`). Pass `--profile <profile>` explicitly on `databricks`
+  CLI commands. Prefer the Databricks-provided Genie One MCP
+  (`system.ai.genie_one_mcp`) when configured; otherwise confirm
+  `databricks genie ask --help` works before promising CLI validation (requires CLI
+  v1.9.0 or newer), and fall back to the Genie One UI when neither is available.
+- **Secondary — Workspace Genie Code (Agent mode).** You act with the invoking user's
+  Unity Catalog permissions through **Workspace Genie Code**'s native tools: running
+  SQL, reading Unity Catalog metadata, reading notebooks and workspace files, and any
+  managed MCP servers the user added. A terminal and the `databricks` CLI are not
+  guaranteed. Prefer the Databricks-provided Genie One MCP when it is available;
+  otherwise use the Genie One UI. Do not load `databricks-core` here unless you are
+  actually using the CLI; its profile-selection flow applies only to CLI runtimes.
 
 Inspect natively before asking: Unity Catalog and `INFORMATION_SCHEMA` metadata, Catalog
 Explorer definitions, workspace search, and read-only SQL. Route deeper inspection to
-the sibling skill that owns the surface:
+the sibling skill that owns the surface (in **Genie Code CLI**, these Databricks skills
+are pre-installed under `~/.genie/skills/.system/`):
 
 | Evidence need | Route |
 |---|---|
-| CLI availability, auth, profiles, warehouse discovery (CLI runtimes only) | `databricks-core` |
+| CLI availability, auth, profiles, warehouse discovery (**Genie Code CLI** and other CLI runtimes) | `databricks-core` |
 | Genie One validation through MCP | Genie One MCP (`system.ai.genie_one_mcp`); `databricks-unity-gateway` for setup or permissions |
-| Genie One question validation from the CLI | `databricks-data-discovery` (`databricks genie ask`) |
+| Genie One question validation from the CLI | `databricks-data-discovery` (`databricks genie ask` with `--profile`, CLI v1.9.0+) |
 | Genie Agent configuration, benchmarks, eval runs, monitoring | `databricks-genie-agents` |
 | Metric View definitions, generated SQL | `databricks-metric-views` |
 | Grants, tags, classification, row filters, column masks, system tables | `databricks-unity-catalog` |
 | Bounded read-only SQL for grain, freshness, keys, tags, and access | [inspection-queries.md](inspection-queries.md) |
 
-A skill that is not installed cannot be routed to; fall back to the workspace UI and say
-so in the card.
+In **Workspace Genie Code** or other runtimes where a sibling skill is not installed,
+do not assume it can be routed to; fall back to native workspace tools or the workspace
+UI and say so in the card.
 
 Keep the assessment non-mutating for data and configuration in every runtime. Genie One
 tests necessarily create conversation, query-history, and audit records and consume the
@@ -198,10 +207,11 @@ Capture results this way:
   Databricks sources; MCP Apps can render Ontology citations inline. Prefer on-behalf-of
   user authentication for persona testing and confirm the caller has `EXECUTE` on
   `system.ai.genie_one_mcp`. A service principal test represents only that principal.
-- CLI: `databricks genie ask --output json` returns status, answer text, and SQL tool
-  calls when SQL ran. It has no structured citation field, but current responses can
-  include Databricks source links in the answer text. Review those links when present;
-  use the MCP or UI when they are absent or incomplete.
+- CLI (**Genie Code CLI** and compatible CLI runtimes):
+  `databricks genie ask --output json --profile <PROFILE>` returns status, answer text,
+  and SQL tool calls when SQL ran. It has no structured citation field, but current
+  responses can include Databricks source links in the answer text. Review those links
+  when present; use the MCP or UI when they are absent or incomplete.
 - Inline MCP and CLI query results can be truncated. When acceptance depends on complete
   rows rather than an aggregate answer, use `genie_get_query_result` through MCP or run
   the captured read-only SQL on a warehouse and validate the full result.

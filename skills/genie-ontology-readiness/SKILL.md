@@ -23,21 +23,32 @@ limitation separately from a data or semantic-readiness failure.
 
 ## Runtime
 
-This skill is designed for Genie Code Agent mode inside the Databricks workspace and
-also works from Claude Code or Cursor with the Databricks agent skills and CLI. In every
-runtime you act with the invoking user's Unity Catalog permissions. Inspect natively
-first: Unity Catalog and `INFORMATION_SCHEMA` metadata, Catalog Explorer, workspace
-search, and read-only SQL. Follow the runtime detection and sibling-skill routing in
-[evidence-collection.md](references/evidence-collection.md) rather than asking the user
-for facts the workspace can show.
+- **Primary — Genie Code CLI:** Leverage the pre-installed `~/.genie/skills/.system/`
+  skills (`databricks-core`, `databricks-data-discovery`, `databricks-unity-catalog`,
+  `databricks-metric-views`, `databricks-genie-agents`, and `databricks-unity-gateway`)
+  and pass `--profile <profile>` explicitly on `databricks` CLI commands. Execute
+  bounded read-only SQL against a SQL warehouse to inspect Unity Catalog and
+  `INFORMATION_SCHEMA` metadata and data profiles. For Genie One validation, prefer the
+  Databricks-provided [Genie One MCP](https://docs.databricks.com/agents/mcp-tools/genie-mcp)
+  (`system.ai.genie_one_mcp`) when configured—Databricks recommends it for
+  natural-language business questions and it returns deep links to cited Databricks
+  sources; otherwise use `databricks genie ask` (Databricks CLI v1.9.0+) via
+  `databricks-data-discovery`, or fall back to the Genie One UI.
+- **Secondary — Workspace Genie Code (Agent mode):** Use native workspace tools
+  (Unity Catalog and `INFORMATION_SCHEMA` metadata, Catalog Explorer, workspace search,
+  and read-only SQL) under the invoking user's Unity Catalog permissions. **Workspace
+  Genie Code** does not guarantee a terminal or the `databricks` CLI; prefer the Genie
+  One MCP when configured, otherwise fall back to the Genie One UI.
+- **Compatible CLI alternatives:** Claude Code, Cursor, or other CLI agents with the
+  Databricks agent skills and `databricks` CLI follow the same CLI workflow.
 
-Genie Code does not guarantee a terminal or the databricks CLI. Prefer the
-Databricks-provided [Genie One MCP](https://docs.databricks.com/agents/mcp-tools/genie-mcp)
-when it is available; Databricks recommends it for natural-language business questions,
-and it returns deep links to cited Databricks sources. Otherwise check whether
-`databricks genie ask` is available, then fall back to the Genie One UI. Use the actual
-intended user's identity for persona validation; a service principal result proves only
-the service principal's access and behavior.
+In every runtime you act with the invoking user's Unity Catalog permissions. Inspect
+natively first—Unity Catalog and `INFORMATION_SCHEMA` metadata, Catalog Explorer,
+workspace search, and read-only SQL—following the runtime detection and sibling-skill
+routing in [evidence-collection.md](references/evidence-collection.md) rather than
+asking the user for facts the workspace can show. Use the actual intended user's
+identity for persona validation; a service principal result proves only the service
+principal's access and behavior.
 
 ## Operating principles
 
@@ -95,10 +106,12 @@ scope narrow.
    bullets there are the mandatory pilot criteria; apply its status decision table and
    verdict rules exactly so two assessments of the same scope reach the same verdict.
 4. Validate representative questions in Genie One. Judge two things separately:
-   - Answer correctness. Use the Genie One MCP when configured; otherwise run each
-     question through `databricks genie ask` via the databricks-data-discovery skill, or
-     have the user run it in the Genie One UI and provide the full response. Compare the
-     answer and any executed SQL against the expected facts and acceptance criteria.
+   - Answer correctness. Use the Genie One MCP (`system.ai.genie_one_mcp`) when
+     configured; otherwise in **Genie Code CLI** (or another CLI runtime) run each
+     question through `databricks genie ask` (CLI v1.9.0+ with explicit `--profile`)
+     via the `databricks-data-discovery` skill, or have the user run it in the Genie
+     One UI and provide the full response. Compare the answer and any executed SQL
+     against the expected facts and acceptance criteria.
    - Citation appropriateness. Review source deep links from the Genie One MCP, links
      embedded in CLI answer text when present, or citation icons in the Genie One UI.
      CLI JSON has no structured citation field, so use MCP or UI when its answer text
@@ -108,15 +121,21 @@ scope narrow.
    answers from a matching Agent before searching data assets and connected sources, so
    attribute a pass to the actual cited path rather than automatically to the Ontology's
    modeled head. Test materially different personas when more than one is in scope.
-   Label each result `verified` or `user-declared` per the rules in readiness-model.md;
-   a check that did not run stays `unknown`.
+   Label each result `verified` or `user-declared` per the rules in
+   [readiness-model.md](references/readiness-model.md); a check that did not run stays
+   `unknown`.
 5. Return the readiness card below. State the evidence behind every blocker and
    condition; avoid generic advice.
+   - **Terminal and headless output:** Print the readiness card directly in the
+     terminal by default. In headless runs (`genie exec`, `--json`, or
+     `--output-schema`), emit clean stdout matching the requested schema without
+     creating extra files. Write a Markdown report file only when explicitly requested,
+     then return a short pointer and key takeaways.
 
 ```markdown
 # Genie Ontology Readiness Card
 
-**Assessed:** <date> by <assessor>, running in <Genie Code | Claude Code | Cursor>
+**Assessed:** <date> by <assessor>, running in <Genie Code CLI | Workspace Genie Code | Other CLI>
 **Scope:** <domain, workflow, target, personas>
 **Verdict:** Ready for pilot | Ready with conditions | Not ready | Insufficient evidence
 **Owners and review cadence:** <pilot feedback owner(s) and review cadence; required for

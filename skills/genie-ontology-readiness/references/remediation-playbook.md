@@ -42,24 +42,37 @@ target objects, and only then run the tool call.
 After an approved action:
 
 1. Execute with the capability that owns the surface, routing to sibling skills where
-   one is installed:
-   - Upstream pipeline or table change for grain, entity, and source logic:
-     `databricks-pipelines` or `databricks-jobs`.
-   - Metadata, tags, certification, grants, and fine-grained controls:
-     `databricks-unity-catalog`.
-   - Metric View logic: `databricks-metric-views`.
-   - Business definitions: Pages in the workspace. Genie Code can draft a Page, and can
-     bulk-draft Pages extracted from attached documents. Drafts are visible only in the
-     owner's Genie One conversations until the owner or a curator publishes them.
-     Curator access is `MANAGE DISCOVER` at account scope or `MANAGE` on the domain or
-     subdomain. Confirm owner, Sources, and Related assets before publication.
-   - Rich documentation about one table: its Unity Catalog Wiki when the Beta feature is
-     available and the table is eligible; otherwise use table and column comments or
-     another owner-reviewed source. Review the Wiki separately from the table comment.
-   - Genie One validation: the Genie One MCP when configured,
-     `databricks-data-discovery` from a CLI runtime, or the Genie One UI.
-   - Genie Agent instructions, trusted assets, scope, or benchmarks:
-     `databricks-genie-agents`, only for behavior truly owned by that Agent.
+   one is installed (in **Genie Code CLI**, Databricks system skills are pre-installed
+   under `~/.genie/skills/.system/` and require explicit `--profile` on `databricks` CLI
+   commands; distinguish CLI-supported mutations from **Workspace Genie Code** / UI-only
+   capabilities):
+   - Upstream pipeline or table change for grain, entity, and source logic
+     (CLI-supported via sibling skills or workspace UI): `databricks-pipelines` or
+     `databricks-jobs`.
+   - Metadata, tags, certification, grants, and fine-grained controls (CLI-supported via
+     sibling skill / SQL warehouse in **Genie Code CLI**, or native tools in **Workspace
+     Genie Code**): `databricks-unity-catalog`.
+   - Metric View logic (CLI-supported via sibling skill / SQL warehouse in **Genie Code
+     CLI**, or native tools in **Workspace Genie Code**): `databricks-metric-views`.
+   - Business definitions (Pages): Native Page drafting and bulk-drafting from attached
+     documents are **Workspace Genie Code** / workspace UI capabilities. In **Genie Code
+     CLI**, draft structured Markdown Page content (definition, owner, Synonyms, Sources,
+     Related assets, and domain) for user review and handoff or import into Discover or
+     **Workspace Genie Code**. Drafts are visible only in the owner's Genie One
+     conversations until the owner or a curator publishes them. Curator access is
+     `MANAGE DISCOVER` at account scope or `MANAGE` on the domain or subdomain. Confirm
+     owner, Sources, and Related assets before publication.
+   - Rich documentation about one table (Unity Catalog Wiki): Native Wiki authoring is a
+     workspace UI / **Workspace Genie Code** capability when the Beta feature is
+     available and the table is eligible. In **Genie Code CLI**, draft the Markdown
+     content for workspace import or apply owner-reviewed table and column comments via
+     `databricks-unity-catalog` / SQL. Review the Wiki separately from the table comment.
+   - Genie One validation: the Genie One MCP (`system.ai.genie_one_mcp`) when configured,
+     `databricks-data-discovery` (`databricks genie ask` with `--profile`, CLI v1.9.0+)
+     in **Genie Code CLI** (or another CLI runtime), or the Genie One UI.
+   - Genie Agent instructions, trusted assets, scope, or benchmarks (CLI-supported via
+     sibling skill in **Genie Code CLI** or workspace UI): `databricks-genie-agents`,
+     only for behavior truly owned by that Agent.
 2. Show the observed result or proposed diff when the surface supports review.
 3. Re-run only the affected checks and representative questions first.
 4. Update the readiness card's evidence labels (`verified`/`user-declared`/`unknown`),
@@ -98,20 +111,25 @@ representative results before clearing the gap.
 ### Page, Wiki, or Domain
 
 Use a Page for a business definition, synonym, or concept-to-source mapping that spans
-assets. Confirm its owner, Sources, Related assets, and domain before publication.
-Publishing changes which users can retrieve the Page, so draft creation and publication
-are separate review points, each with its own approval. Pages are an account-level Beta
-feature; their data can be replicated globally and does not support customer-managed-key
-encryption. Do not put PII, regulated data, or other sensitive content in Page names,
-descriptions, synonyms, or body text.
+assets. Native Page drafting, bulk-drafting, and publication happen in **Workspace Genie
+Code** or the Discover UI; in **Genie Code CLI**, prepare reviewed Markdown drafts for
+handoff or import. Confirm its owner, Sources, Related assets, and domain before
+publication. Publishing changes which users can retrieve the Page, so draft creation and
+publication are separate review points, each with its own approval. Pages are an
+account-level Beta feature; their data can be replicated globally and does not support
+customer-managed-key encryption. Do not put PII, regulated data, or other sensitive
+content in Page names, descriptions, synonyms, or body text.
 
 Use a Unity Catalog Wiki for richer documentation about one table, such as its purpose,
-intended use, sources, and caveats. A Wiki is not a replacement for a Page that defines a
-concept across assets, and it is not mandatory when existing table metadata is adequate.
-Publishing makes the Wiki visible to users who can view that table's metadata. Because
-the Wiki and table comment are independent after creation, review both and resolve any
-conflict before relying on the Wiki. Wikis are Beta, and Wiki data does not support
-customer-managed-key encryption; do not put sensitive content in a Wiki.
+intended use, sources, and caveats. Native Wiki editing happens in the workspace UI or
+**Workspace Genie Code**; in **Genie Code CLI**, prepare Markdown for import or update
+table and column comments via `databricks-unity-catalog` / SQL when approved. A Wiki is
+not a replacement for a Page that defines a concept across assets, and it is not
+mandatory when existing table metadata is adequate. Publishing makes the Wiki visible to
+users who can view that table's metadata. Because the Wiki and table comment are
+independent after creation, review both and resolve any conflict before relying on the
+Wiki. Wikis are Beta, and Wiki data does not support customer-managed-key encryption; do
+not put sensitive content in a Wiki.
 
 Assigning an asset to a Domain applies that domain's governed tag, so it follows governed
 tag permissions. Tag and domain metadata can be replicated globally and tag data is

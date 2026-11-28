@@ -11,6 +11,18 @@ Always filter on the catalog and schema; unfiltered `INFORMATION_SCHEMA` scans a
 and out of scope. Results are privilege-filtered, so an absent row proves absence only
 within the objects the assessor can see.
 
+## Execution
+
+- **Primary — Genie Code CLI (and compatible CLI runtimes):** Run these bounded
+  read-only SQL queries against a SQL warehouse via the `databricks` CLI (or the
+  pre-installed `~/.genie/skills/.system/` skills `databricks-core`,
+  `databricks-unity-catalog`, and `databricks-metric-views`) with an explicit
+  `--profile <PROFILE>` and target warehouse ID. Keep query results summarized so
+  terminal and headless (`genie exec`) output stays clean.
+- **Secondary — Workspace Genie Code:** Run these queries directly using **Workspace
+  Genie Code**'s native SQL execution tool under the invoking user's Unity Catalog
+  permissions, without assuming a terminal or the `databricks` CLI.
+
 ## Layer 0: Physical data foundation
 
 Grain uniqueness at the declared key:
@@ -285,14 +297,19 @@ persona-specific answer test still requires that persona to run the question.
 
 ## Layer 5: Evaluation and improvement
 
-Genie One from a CLI runtime. Requires CLI v1.9.0 or newer. Use a distinct session label
-for each independent test case. JSON includes SQL tool calls when SQL ran and can include
+Genie One from **Genie Code CLI** (or another CLI runtime). Requires Databricks CLI
+v1.9.0 or newer and an explicit `--profile <PROFILE>`. Use a distinct session label for
+each independent test case. JSON includes SQL tool calls when SQL ran and can include
 source links in the answer text, but has no structured citation field:
 
 ```bash
 databricks genie ask -s <unique-test-session> "<question>" \
   --output json --profile <PROFILE>
 ```
+
+In **Workspace Genie Code** (where no terminal or CLI is guaranteed), validate through
+the Genie One MCP (`system.ai.genie_one_mcp`) when configured or through the Genie One
+UI.
 
 Citations: review source links embedded in CLI answer text when present, source deep links
 returned by the Genie One MCP, or the response's citation icons in the Genie One UI.

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Genie Ontology Readiness"
+  short_description: "Assess domain readiness for a Genie Ontology pilot via Genie Code CLI"
+  default_prompt: "Use $genie-ontology-readiness with Databricks CLI profile <profile> (or the active profile) to run a read-only six-layer Genie Ontology pilot readiness assessment for <domain> (<workflow>) across <catalog>.<schema>. Return the Genie Ontology Readiness Card with labeled evidence (verified, user-declared, unknown) and do not mutate data, semantic assets, permissions, or Agents without separate explicit in-chat approval."

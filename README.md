@@ -1,12 +1,23 @@
 # genie-code-plugins
 
-Plugins and extensions for [Databricks Genie Code](https://docs.databricks.com/aws/en/genie-code/).
+Plugins, MCP servers, and agent skills for [Databricks Genie Code](https://docs.databricks.com/aws/en/genie-code/).
+
+This repository targets **Genie Code CLI** as the primary runtime and **Workspace Genie Code** as the secondary runtime.
+
+## Runtime Compatibility Matrix
+
+| Plugin | Type | Genie Code CLI (Primary) | Workspace Genie Code (Secondary) |
+| --- | --- | --- | --- |
+| [`mcp-genie-agent-versioning`](./mcp/mcp-genie-agent-versioning/) | MCP server | Connects to the deployed Databricks App endpoint (`https://<app-url>/mcp`) via `genie mcp add` or `~/.genie/config.toml` (CLI-first setup docs and optional local `stdio` transport are pending; see [`CLI_PLAN.md`](./CLI_PLAN.md)). | Supported via **Genie Code settings -> MCP Servers -> Custom MCP server** against the deployed Databricks App (OBO auth + CORS preflight). |
+| [`genie-ontology-readiness`](./skills/genie-ontology-readiness/) | Agent skill | Supported. Uses built-in `~/.genie/skills/.system/` Databricks skills, explicit `--profile`, warehouse SQL, Genie One MCP, and `databricks genie ask` (v1.9.0+); prints the Readiness Card cleanly to terminal or headless stdout. | Supported. Uses native workspace tools, Catalog Explorer, read-only SQL, Genie One MCP or UI fallback, and native Page drafting. |
+| [`genie-agent-optimization-loop`](./skills/genie-agent-optimization-loop/) | Agent skill | Supported. Runs via `/goal`, interactive sessions, or headless `genie exec` (resuming by `run_id`); uses built-in `databricks-core` and `databricks-genie-agents`, explicit `--profile`, local Python hashing/diffing, and optional `mcp-genie-agent-versioning`. | Supported. Uses native workspace tools and invoking user permissions (no terminal or CLI assumed); supports `/goal` when available. |
+| [`genie-deep-research`](./skills/genie-deep-research/) | Agent skill | Supported. Runs parallel read-only tracks across public web, local codebases, Git, `databricks` CLI, built-in `~/.genie/skills/.system/` skills, and MCP servers with clean terminal or headless stdout synthesis. | Supported. Runs read-only tracks using native workspace tools, Unity Catalog metadata/SQL, and configured MCP servers (no terminal or CLI assumed). |
 
 ## MCP Servers
 
 | Plugin | Description |
 | --- | --- |
-| [`mcp-genie-agent-versioning`](./mcp/mcp-genie-agent-versioning/) | Prompt-routed Genie Agent configuration version store on Databricks Apps. Provides save, list, get, and restore tools for Genie Agent configurations with OBO auth and Unity Catalog persistence. |
+| [`mcp-genie-agent-versioning`](./mcp/mcp-genie-agent-versioning/) | Prompt-routed Genie Agent configuration version store deployed as a Databricks App. Provides save, list, diff, get, and restore tools for Genie Agent configurations with OBO auth and Unity Catalog persistence. |
 
 ## Agent Skills
 
@@ -16,10 +27,74 @@ Plugins and extensions for [Databricks Genie Code](https://docs.databricks.com/a
 | [`genie-agent-optimization-loop`](./skills/genie-agent-optimization-loop/) | Bounded `/goal` workflow with UC-backed snapshots, benchmark QC, iterative Genie Agent tuning, safe rollback, and final audit. |
 | [`genie-deep-research`](./skills/genie-deep-research/) | Multi-angle, read-only deep research across public sources, local codebases, and Databricks assets with primary-source verification and terminal/headless synthesis. |
 
-Install a workspace skill by copying its folder to
-`Workspace/.assistant/skills/` (or `/Users/{username}/.assistant/skills/` for user skills).
-For Genie Code CLI, copy the skill folder to `~/.genie/skills/` (personal) or
-`.agents/skills/` in your repository (shared with your team).
+## Installation & Setup
+
+### Agent Skills
+
+Skills in this repository live canonically under [`skills/`](./skills/) and are designed to complement the built-in Databricks system skills installed in `~/.genie/skills/.system/` (such as `databricks-core`, `databricks-data-discovery`, `databricks-genie-agents`, `databricks-metric-views`, `databricks-unity-catalog`, and `databricks-unity-gateway`).
+
+#### Primary — Genie Code CLI
+
+Install a skill for personal use under `~/.genie/skills/<skill>/`, or share it with your team in a target repository under `.agents/skills/<skill>/`.
+
+Copy or symlink directly from a local clone of this repository:
+
+```bash
+# Personal install (all Genie Code CLI sessions)
+mkdir -p ~/.genie/skills
+cp -R /path/to/genie-code-plugins/skills/<skill> ~/.genie/skills/<skill>
+# Or symlink to stay synced with your local checkout:
+ln -s /path/to/genie-code-plugins/skills/<skill> ~/.genie/skills/<skill>
+
+# Team / repo-shared install (inside your target project repo)
+mkdir -p .agents/skills
+cp -R /path/to/genie-code-plugins/skills/<skill> .agents/skills/<skill>
+```
+
+#### Secondary — Workspace Genie Code
+
+Copy the desired skill directory from `skills/<skill>/` into your Databricks workspace:
+
+- **Workspace-wide:** `Workspace/.assistant/skills/<skill>/`
+- **Personal user skill:** `/Users/{username}/.assistant/skills/<skill>/`
+
+### MCP Servers
+
+#### Primary — Genie Code CLI
+
+Deploy the MCP server (for example, `mcp-genie-agent-versioning` as a Databricks App per [`mcp/mcp-genie-agent-versioning/README.md`](./mcp/mcp-genie-agent-versioning/README.md)), then register its `/mcp` endpoint with Genie Code CLI using `genie mcp add` (confirm flags with `genie mcp add --help`) or by adding an entry to `~/.genie/config.toml`:
+
+```bash
+genie mcp add genie-agent-versioning --url https://<app-url>/mcp
+```
+
+Or configure the server in `~/.genie/config.toml` under `[mcp_servers.<name>]` following the Genie Code CLI MCP configuration reference.
+
+#### Secondary — Workspace Genie Code
+
+In the Databricks workspace UI:
+
+1. Open **Genie Code settings -> MCP Servers**.
+2. Click **Add Server** and choose **Custom MCP server**.
+3. Select the deployed Databricks App and click **Save**.
+
+### Persistent Instructions
+
+#### Primary — Genie Code CLI
+
+Genie Code CLI loads persistent instructions from:
+
+- **Repository-level:** `AGENTS.md` at the repository root (see this repository's [`AGENTS.md`](./AGENTS.md)).
+- **Personal:** `~/.genie/AGENTS.md`.
+
+Place cross-session workflow rules (such as calling `save_agent_config_version` before editing a Genie Agent) in `AGENTS.md` or `~/.genie/AGENTS.md`.
+
+#### Secondary — Workspace Genie Code
+
+Workspace Genie Code loads persistent instructions from:
+
+- **Personal user instructions:** `/Users/{username}/.assistant_instructions.md`
+- **Workspace-wide instructions:** `/Workspace/.assistant_workspace_instructions.md`
 
 ## Ideas
 
@@ -27,6 +102,6 @@ See [`ideas/`](./ideas/) for proposed plugins and extensions under exploration.
 
 ## Development
 
-MCP plugin directories are self-contained with their own `pyproject.toml`, requirements,
-and tests. Agent skill directories follow the standard `SKILL.md` layout and can include
-focused references or executable helpers when needed.
+See [`AGENTS.md`](./AGENTS.md) for the contributor and coding-agent contract, runtime conventions, and verification commands.
+
+MCP plugin directories under `mcp/` are self-contained with their own `pyproject.toml`, requirements, and tests. Agent skill directories under `skills/` follow the standard `SKILL.md` layout with focused `references/` and `agents/openai.yaml` metadata.
