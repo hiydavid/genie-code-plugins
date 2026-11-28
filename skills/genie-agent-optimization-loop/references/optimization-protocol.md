@@ -1,8 +1,11 @@
 # Optimization Protocol
 
-Use this protocol for a `/goal`-driven, multi-round Genie Agent optimization. The
+Use this protocol for a bounded, multi-round Genie Agent optimization run—orchestrated
+by `/goal` when supported, or driven interactively or headlessly (`genie exec`) in
+**Genie Code CLI**, with **Workspace Genie Code** as a secondary runtime. The
 append-only UC artifact ledger is authoritative; keep a smaller conversation checkpoint
-current only so an automatic continuation can locate and validate that ledger.
+current only so an automatic continuation or resumed session can locate and validate
+that ledger.
 
 ## Contents
 
@@ -72,7 +75,10 @@ json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
 ```
 
 Do not hash the outer JSON string returned by an API; parse `serialized_space` first.
-Use the same canonicalization before every comparison.
+Use the same canonicalization before every comparison. In **Genie Code CLI**, compute
+this hash and validate or diff `serialized_space` JSON using local Python; in
+**Workspace Genie Code**, use the equivalent canonical JSON serialization and SHA-256
+available through native workspace tools.
 
 There are three important hashes in a candidate round:
 
@@ -102,8 +108,9 @@ weak human-authored corpus.
 
 ### Chat evaluation
 
-Prefer the native benchmark API for Chat items. In a current CLI runtime the command
-family is:
+Prefer the native benchmark API for Chat items. In **Genie Code CLI** (with the built-in
+`databricks-core` and `databricks-genie-agents` skills from `~/.genie/skills/.system/`),
+run the `databricks genie` command family with an explicit `--profile` on every command:
 
 ```bash
 databricks genie genie-create-eval-run SPACE_ID \
@@ -114,9 +121,11 @@ databricks genie genie-get-eval-result-details \
   SPACE_ID EVAL_RUN_ID RESULT_ID --profile PROFILE
 ```
 
-Check current help rather than assuming Beta commands are unchanged. The request field
-must be exactly `benchmark_question_ids`; an empty body or misspelled field can evaluate
-all benchmarks. Poll to a successful terminal state and follow pagination.
+Check current CLI help rather than assuming Beta commands are unchanged. In **Workspace
+Genie Code** (where no terminal or CLI is assumed), invoke the equivalent native
+workspace evaluation tools under the invoking user's permissions. In both runtimes, the
+request field must be exactly `benchmark_question_ids`; an empty body or misspelled field
+can evaluate all benchmarks. Poll to a successful terminal state and follow pagination.
 
 Validate the run independently:
 
@@ -171,7 +180,9 @@ changed the Agent. Do not update or roll back. Record the conflict and stop.
 For a partial rollback of an optimizer-owned bundle, also require every touched path to
 still contain the optimizer's recorded after-value. This prevents a rollback from
 overwriting a later edit even when the surrounding configuration was reconstructed
-incorrectly.
+incorrectly. In **Genie Code CLI**, use local Python to validate and diff the candidate
+JSON before writing; if `mcp-genie-agent-versioning` is configured, it may optionally be
+used alongside the mandatory UC artifact ledger for extra snapshot and rollback safety.
 
 ## Round disposition
 
@@ -228,6 +239,17 @@ or missing access behind Agent instructions. Record the affected benchmark IDs a
 owning upstream object, then continue only with other independent actionable clusters.
 
 ## Final audit
+
+### Output conventions
+
+- **Genie Code CLI (interactive):** Print the audit report directly in the terminal by
+  default.
+- **Genie Code CLI (headless):** For `genie exec`, `--json`, or `--output-schema` runs,
+  emit clean stdout matching the requested format or schema without extraneous status
+  chatter or unsolicited files.
+- **Workspace Genie Code:** Reply directly in chat using the same compact Markdown report.
+- **Report files:** Write a Markdown report file only when explicitly requested (or when
+  the user provides a path), then return a short pointer and key outcome summary.
 
 Return a compact report with this structure:
 

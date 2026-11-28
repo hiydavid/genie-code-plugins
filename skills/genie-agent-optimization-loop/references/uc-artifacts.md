@@ -1,10 +1,11 @@
 # Unity Catalog Artifact Ledger
 
-Use one append-only Delta table as the durable state machine for a `/goal` optimization
-run. This deliberately mirrors the reference workflow's artifact table and the built-in
-Genie optimization guidance's single-event-table option. It is simpler to resume and
-audit than coordinating four analytical tables; downstream reporting can flatten the
-JSON later.
+Use one append-only Delta table as the durable state machine for a bounded optimization
+run across **Genie Code CLI** (`/goal`, interactive, or headless `genie exec` sessions)
+and **Workspace Genie Code**. This deliberately mirrors the reference workflow's artifact
+table and the built-in `databricks-genie-agents` single-event-table option. It is
+simpler to resume and audit than coordinating four analytical tables; downstream
+reporting can flatten the JSON later.
 
 ## Authorization and governance
 
@@ -100,10 +101,11 @@ or accept a summary whose final evaluation cannot be tied to the final snapshot.
 
 ## Resume
 
-Resume only from an explicit `run_id`; never choose a run merely because it targets the
-same Space. Load all events ordered by `event_seq`, reject duplicate sequences or event
-IDs, parse every required payload, and reconstruct the last accepted snapshot and
-evaluation from `round_decision` events.
+Resume only from an explicit `run_id` (including across separate **Genie Code CLI**
+sessions, `genie exec` invocations, or **Workspace Genie Code** turns); never choose a
+run merely because it targets the same Space. Load all events ordered by `event_seq`,
+reject duplicate sequences or event IDs, parse every required payload, and reconstruct
+the last accepted snapshot and evaluation from `round_decision` events.
 
 Before continuing, fetch the live Agent and require its canonical hash to equal the last
 accepted snapshot hash. If it differs, append a `run_summary` with an incomplete audit
