@@ -34,6 +34,7 @@ DEFAULT_FORMAT = "json"
 DEFAULT_TIMEOUT = 15.0
 DEFAULT_TOP = 5
 MAX_INDUSTRIES = 2
+MAX_IMPLEMENTATION_DOCS = 25
 VALID_CLOUDS = ("aws", "azure", "gcp")
 VALID_FORMATS = ("json", "markdown")
 INDUSTRY_ID_RE = re.compile(r"^[a-z0-9_]+$")
@@ -2050,6 +2051,653 @@ def _extract_citations(
     }
 
 
+OFFICIAL_DOC_HOSTS = frozenset(
+    {
+        "docs.databricks.com",
+        "docs.gcp.databricks.com",
+        "docs.azuredatabricks.net",
+        "api-docs.databricks.com",
+    }
+)
+AZURE_MS_DOC_HOSTS = frozenset({"learn.microsoft.com", "docs.microsoft.com"})
+_CLOUD_TEMPLATE_RE = re.compile(
+    r"(?:\{\{\s*cloud\s*\}\}|\$\{\s*cloud\s*\}|\{\s*cloud\s*\}|<\s*cloud\s*>)",
+    re.IGNORECASE,
+)
+_DOCS_BASE_TEMPLATE_RE = re.compile(
+    r"(?:\{\{\s*(?:docs?_base|cloud_base)\s*\}\}|\$\{\s*(?:docs?_base|cloud_base)\s*\}|\{\s*(?:docs?_base|cloud_base)\s*\})",
+    re.IGNORECASE,
+)
+_DOCS_HOST_TEMPLATE_RE = re.compile(
+    r"(?:\{\{\s*(?:docs?_host|cloud_host)\s*\}\}|\$\{\s*(?:docs?_host|cloud_host)\s*\}|\{\s*(?:docs?_host|cloud_host)\s*\})",
+    re.IGNORECASE,
+)
+_LINK_REF_KEYS = frozenset(
+    {
+        "link",
+        "links",
+        "doc",
+        "docs",
+        "doc_key",
+        "doc_keys",
+        "link_key",
+        "link_keys",
+        "ref",
+        "refs",
+        "component_id",
+        "product_id",
+        "connector",
+        "connector_id",
+        "connectors",
+        "lakeflow_connector",
+    }
+)
+
+
+def _strip_azure_html_suffix(rel_path: str) -> str:
+    cleaned = rel_path.lstrip("/")
+    if cleaned.lower() == "index.html":
+        return ""
+    if cleaned.lower().endswith("/index.html"):
+        return cleaned[: -len("index.html")]
+    if cleaned.lower().endswith(".html"):
+        return cleaned[:-5]
+    return cleaned
+
+
+def _build_cloud_doc_url(
+    raw_path: str,
+    cloud: str,
+    query: str = "",
+    fragment: str = "",
+) -> str:
+    rel = raw_path.lstrip("/")
+    if rel.lower() == "en":
+        rel = ""
+    elif rel.lower().startswith("en/"):
+        rel = rel[3:]
+
+    if cloud == "azure":
+        base = "https://learn.microsoft.com/en-us/azure/databricks/"
+        tail = _strip_azure_html_suffix(rel)
+    elif cloud == "gcp":
+        base = "https://docs.gcp.databricks.com/en/"
+        tail = rel
+    else:
+        base = "https://docs.databricks.com/aws/en/"
+        tail = rel
+
+    url = base + tail
+    if query:
+        url += f"?{query}"
+    if fragment:
+        url += f"#{fragment}"
+    return url
+
+
+def _detect_doc_url_cloud(parsed: Any) -> tuple[bool, str | None]:
+    """Return (is_official_databricks_doc, detected_cloud_or_None)."""
+    host = (parsed.netloc or "").lower()
+    path_lower = (parsed.path or "/").lower()
+
+    if host == "docs.gcp.databricks.com":
+        return True, "gcp"
+    if host == "docs.azuredatabricks.net":
+        return True, "azure"
+    if host == "api-docs.databricks.com":
+        return True, None
+    if host in AZURE_MS_DOC_HOSTS:
+        if "/azure/databricks" in path_lower:
+            return True, "azure"
+        return False, None
+    if host == "docs.databricks.com":
+        if path_lower == "/aws" or path_lower.startswith("/aws/"):
+            return True, "aws"
+        if path_lower == "/gcp" or path_lower.startswith("/gcp/"):
+            return True, "gcp"
+        if path_lower == "/azure" or path_lower.startswith("/azure/"):
+            return True, "azure"
+        return True, None
+    return False, None
+
+
+def _resolve_cloud_doc_url(
+    raw_url: Any,
+    cloud: str,
+    *,
+    explicit_cloud: str | None = None,
+) -> str | None:
+    """Resolve and validate an official cloud-appropriate Databricks doc URL."""
+    if not isinstance(raw_url, str):
+        return None
+    url = raw_url.strip()
+    if not url:
+        return None
+
+    if explicit_cloud is not None and explicit_cloud != cloud:
+        return None
+
+    from_template = False
+    if _DOCS_BASE_TEMPLATE_RE.search(url):
+        base_map = {
+            "aws": "https://docs.databricks.com/aws/en",
+            "azure": "https://learn.microsoft.com/en-us/azure/databricks",
+            "gcp": "https://docs.gcp.databricks.com/en",
+        }
+        url = _DOCS_BASE_TEMPLATE_RE.sub(base_map[cloud], url)
+        from_template = True
+
+    if _DOCS_HOST_TEMPLATE_RE.search(url):
+        host_map = {
+            "aws": "docs.databricks.com",
+            "azure": "learn.microsoft.com/en-us/azure/databricks",
+            "gcp": "docs.gcp.databricks.com",
+        }
+        url = _DOCS_HOST_TEMPLATE_RE.sub(host_map[cloud], url)
+        from_template = True
+
+    if _CLOUD_TEMPLATE_RE.search(url):
+        url = _CLOUD_TEMPLATE_RE.sub(cloud, url)
+        from_template = True
+
+    if not url.startswith(("http://", "https://")):
+        return None
+
+    parsed = urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return None
+
+    host_lower = parsed.netloc.lower()
+    path_lower = (parsed.path or "/").lower()
+
+    if from_template and cloud == "azure":
+        if host_lower == "docs.databricks.com" and (
+            path_lower == "/azure" or path_lower.startswith("/azure/")
+        ):
+            rest = parsed.path[6:]  # strip leading "/azure"
+            return _build_cloud_doc_url(rest, "azure", parsed.query, parsed.fragment)
+        if host_lower in AZURE_MS_DOC_HOSTS and "/azure/databricks" in path_lower:
+            idx = path_lower.index("/azure/databricks") + len("/azure/databricks")
+            rest = parsed.path[idx:]
+            return _build_cloud_doc_url(rest, "azure", parsed.query, parsed.fragment)
+
+    is_official, detected_cloud = _detect_doc_url_cloud(parsed)
+    if not is_official:
+        return None
+
+    if detected_cloud == cloud:
+        return url
+    if detected_cloud is not None and detected_cloud != cloud:
+        return None
+
+    # Cloud-neutral official Databricks doc URL
+    if host_lower == "api-docs.databricks.com":
+        return url
+    if host_lower == "docs.databricks.com":
+        return _build_cloud_doc_url(parsed.path, cloud, parsed.query, parsed.fragment)
+    return url
+
+
+def _canonical_url_key(url: str) -> str:
+    parsed = urlparse(url)
+    path = parsed.path.rstrip("/")
+    return f"{parsed.scheme.lower()}://{parsed.netloc.lower()}{path}?{parsed.query}"
+
+
+def _derive_component_from_url(url: str) -> str:
+    parsed = urlparse(url)
+    segments = [seg for seg in parsed.path.split("/") if seg]
+    while segments and segments[-1].lower() in ("index.html", "en", "aws", "azure", "gcp"):
+        segments.pop()
+    if not segments:
+        return ""
+    leaf = segments[-1]
+    if leaf.lower().endswith(".html"):
+        leaf = leaf[:-5]
+    return re.sub(r"[-_]+", " ", leaf).strip()
+
+
+def _normalize_doc_links(
+    raw: Any,
+    cloud: str,
+    *,
+    source: str,
+) -> list[dict[str, Any]]:
+    """Defensively normalize links.json or platform_docs.json into cloud-resolved records."""
+    records: list[dict[str, Any]] = []
+    if raw is None:
+        return records
+
+    url_value_keys = ("url", "href", "link", "doc_url", "docs_url", "docs", "doc")
+    fallback_keys = ("default", "all", *url_value_keys)
+    shared_bucket_keys = {"common", "shared", "default", "all"}
+    meta_wrapper_keys = {"version", "updated", "updated_at", "schema", "description", "metadata"}
+
+    def emit(
+        component: str,
+        raw_url: Any,
+        terms: list[str],
+        *,
+        explicit_cloud: str | None = None,
+    ) -> None:
+        resolved = _resolve_cloud_doc_url(raw_url, cloud, explicit_cloud=explicit_cloud)
+        if not resolved:
+            return
+        label = component.strip() or _derive_component_from_url(resolved)
+        if not label:
+            return
+        norm_terms: list[str] = []
+        seen_t: set[str] = set()
+        for t in (label, *terms):
+            nt = normalize_text(str(t))
+            if nt and nt not in seen_t:
+                seen_t.add(nt)
+                norm_terms.append(nt)
+        if not norm_terms:
+            return
+        records.append(
+            {
+                "component": label,
+                "url": resolved,
+                "cloud": cloud,
+                "source": source,
+                "_terms": norm_terms,
+            }
+        )
+
+    def extract_urls_from_value(
+        component: str,
+        val: Any,
+        terms: list[str],
+        *,
+        explicit_cloud: str | None = None,
+    ) -> None:
+        if isinstance(val, str):
+            emit(component, val, terms, explicit_cloud=explicit_cloud)
+        elif isinstance(val, list):
+            for item in val:
+                if isinstance(item, str):
+                    emit(component, item, terms, explicit_cloud=explicit_cloud)
+                elif isinstance(item, dict):
+                    item_cloud_raw = str(item.get("cloud") or "").strip().lower()
+                    item_cloud = item_cloud_raw if item_cloud_raw in VALID_CLOUDS else explicit_cloud
+                    if item_cloud_raw and item_cloud_raw not in VALID_CLOUDS:
+                        continue
+                    item_comp = str(
+                        item.get("component")
+                        or item.get("name")
+                        or item.get("title")
+                        or item.get("label")
+                        or component
+                    ).strip()
+                    extra_terms = [*terms]
+                    for field in ("key", "id", "aliases", "keywords", "components", "tiles"):
+                        extra_terms.extend(as_str_list(item.get(field)))
+                    _extract_from_leaf_dict(
+                        item_comp,
+                        item,
+                        extra_terms,
+                        explicit_cloud=item_cloud,
+                    )
+        elif isinstance(val, dict):
+            _extract_from_leaf_dict(component, val, terms, explicit_cloud=explicit_cloud)
+
+    def _is_leaf_entry_dict(obj: dict[str, Any]) -> bool:
+        for k, v in obj.items():
+            kl = str(k).lower()
+            if kl in VALID_CLOUDS and isinstance(v, (str, list, dict)):
+                if isinstance(v, str):
+                    return True
+                if isinstance(v, list):
+                    return True
+                if isinstance(v, dict) and any(
+                    str(sk).lower() in url_value_keys for sk in v
+                ):
+                    return True
+            if kl in url_value_keys and isinstance(v, (str, list)):
+                return True
+            if kl in ("urls", "links") and isinstance(v, dict) and any(
+                str(sk).lower() in (*VALID_CLOUDS, *fallback_keys) for sk in v
+            ):
+                return True
+        return False
+
+    def _extract_from_leaf_dict(
+        default_key: str,
+        obj: dict[str, Any],
+        extra_terms: list[str],
+        *,
+        explicit_cloud: str | None = None,
+    ) -> None:
+        item_cloud_raw = str(obj.get("cloud") or "").strip().lower()
+        if item_cloud_raw:
+            if item_cloud_raw != cloud:
+                return
+            effective_cloud: str | None = cloud
+        else:
+            effective_cloud = explicit_cloud
+
+        item_clouds = [c.lower() for c in as_str_list(obj.get("clouds"))]
+        if item_clouds and cloud not in item_clouds:
+            return
+
+        display_name = str(
+            obj.get("component")
+            or obj.get("name")
+            or obj.get("title")
+            or obj.get("label")
+            or obj.get("topic")
+            or default_key
+            or obj.get("key")
+            or obj.get("id")
+            or ""
+        ).strip()
+        terms = [default_key, display_name, *extra_terms]
+        for field in ("key", "id", "topic", "aliases", "keywords", "keys", "components", "tiles", "matches"):
+            terms.extend(as_str_list(obj.get(field)))
+
+        urls_map = obj.get("urls") if isinstance(obj.get("urls"), dict) else None
+        if urls_map is None and isinstance(obj.get("links"), dict):
+            urls_map = obj["links"]
+        target_map = urls_map if urls_map is not None else obj
+
+        lower_key_map = {str(k).lower(): v for k, v in target_map.items()}
+        present_clouds = [c for c in VALID_CLOUDS if c in lower_key_map]
+
+        if present_clouds:
+            if cloud in lower_key_map:
+                extract_urls_from_value(
+                    display_name,
+                    lower_key_map[cloud],
+                    terms,
+                    explicit_cloud=cloud,
+                )
+            else:
+                # Only fall back to an explicit default/generic URL, never another cloud's key
+                for fb_key in fallback_keys:
+                    if fb_key in lower_key_map:
+                        extract_urls_from_value(
+                            display_name,
+                            lower_key_map[fb_key],
+                            terms,
+                            explicit_cloud=effective_cloud,
+                        )
+                        break
+            return
+
+        for uk in url_value_keys:
+            if uk in lower_key_map and lower_key_map[uk] is not None:
+                extract_urls_from_value(
+                    display_name,
+                    lower_key_map[uk],
+                    terms,
+                    explicit_cloud=effective_cloud,
+                )
+                return
+
+    def walk_mapping(
+        mapping: dict[str, Any],
+        *,
+        explicit_cloud: str | None = None,
+        depth: int = 0,
+    ) -> None:
+        if depth > 4:
+            return
+        for key, val in mapping.items():
+            key_str = str(key).strip()
+            if not key_str or val is None:
+                continue
+            if isinstance(val, str):
+                emit(key_str, val, [key_str], explicit_cloud=explicit_cloud)
+            elif isinstance(val, list):
+                extract_urls_from_value(key_str, val, [key_str], explicit_cloud=explicit_cloud)
+            elif isinstance(val, dict):
+                if _is_leaf_entry_dict(val):
+                    _extract_from_leaf_dict(key_str, val, [key_str], explicit_cloud=explicit_cloud)
+                else:
+                    walk_mapping(val, explicit_cloud=explicit_cloud, depth=depth + 1)
+
+    def walk_list(items: list[Any], *, explicit_cloud: str | None = None) -> None:
+        for item in items:
+            if isinstance(item, str):
+                emit("", item, [], explicit_cloud=explicit_cloud)
+            elif isinstance(item, dict):
+                key_hint = str(
+                    item.get("component")
+                    or item.get("name")
+                    or item.get("title")
+                    or item.get("topic")
+                    or item.get("key")
+                    or item.get("id")
+                    or ""
+                ).strip()
+                _extract_from_leaf_dict(key_hint, item, [], explicit_cloud=explicit_cloud)
+
+    if isinstance(raw, dict):
+        lower_keys = {str(k).lower(): k for k in raw}
+        cloud_container_keys = [
+            lower_keys[c]
+            for c in VALID_CLOUDS
+            if c in lower_keys and isinstance(raw[lower_keys[c]], (dict, list))
+        ]
+        other_keys = [
+            k
+            for k in raw
+            if str(k).lower() not in VALID_CLOUDS
+            and str(k).lower() not in shared_bucket_keys
+            and str(k).lower() not in meta_wrapper_keys
+        ]
+        if cloud_container_keys and not other_keys:
+            # Top-level cloud-keyed map: {"aws": {...}, "azure": {...}, "gcp": {...}}
+            if cloud in lower_keys:
+                selected_bucket = raw[lower_keys[cloud]]
+                if isinstance(selected_bucket, dict):
+                    walk_mapping(selected_bucket, explicit_cloud=cloud)
+                elif isinstance(selected_bucket, list):
+                    walk_list(selected_bucket, explicit_cloud=cloud)
+            for shared_k in shared_bucket_keys:
+                if shared_k in lower_keys:
+                    shared_val = raw[lower_keys[shared_k]]
+                    if isinstance(shared_val, dict):
+                        walk_mapping(shared_val, explicit_cloud=None)
+                    elif isinstance(shared_val, list):
+                        walk_list(shared_val, explicit_cloud=None)
+            return records
+
+        # Unwrap {"links": ...} / {"docs": ...} / {"items": ...} when it's a container wrapper
+        non_meta = [k for k in raw if str(k).lower() not in meta_wrapper_keys]
+        if len(non_meta) == 1 and str(non_meta[0]).lower() in (
+            "links",
+            "docs",
+            "items",
+            "entries",
+            "components",
+            "platform_docs",
+        ):
+            inner = raw[non_meta[0]]
+            if isinstance(inner, (dict, list)):
+                return _normalize_doc_links(inner, cloud, source=source)
+
+        walk_mapping(raw)
+    elif isinstance(raw, list):
+        walk_list(raw)
+
+    return records
+
+
+def _collect_board_match_targets(
+    arch_yaml: dict[str, Any],
+    *,
+    sources: dict[str, Any],
+    cloud_integrations: dict[str, Any],
+    pipelines: list[dict[str, Any]],
+    medallion: dict[str, Any],
+    consumers: list[dict[str, Any]],
+    agent_usecases: list[dict[str, Any]],
+    citations: dict[str, Any],
+    blueprint_corpus: str,
+) -> tuple[set[str], str, set[str]]:
+    """Collect normalized exact keys, phrase corpus, and token set for a board."""
+    exact_keys: set[str] = set()
+    extra_chunks: list[str] = []
+
+    def add_term(val: Any) -> None:
+        if isinstance(val, str):
+            norm = normalize_text(val)
+            if norm:
+                exact_keys.add(norm)
+                extra_chunks.append(val)
+
+    # 1. Sources & matched connectors
+    for grp in sources.get("groups", []):
+        add_term(grp.get("category"))
+        for tile in grp.get("tiles", []):
+            add_term(tile.get("name"))
+            add_term(tile.get("id"))
+            add_term(tile.get("category"))
+            for conn in tile.get("connectors", []):
+                add_term(conn.get("id"))
+                add_term(conn.get("name"))
+    for conn in sources.get("matched_connectors", []):
+        add_term(conn.get("id"))
+        add_term(conn.get("name"))
+
+    # 2. Cloud integrations (selected cloud only)
+    for item in cloud_integrations.get("items", []):
+        add_term(item.get("name"))
+        add_term(item.get("category"))
+        svc = item.get("service")
+        if isinstance(svc, str):
+            add_term(svc)
+        for s in as_str_list(item.get("services")):
+            add_term(s)
+
+    # 3. Pipelines
+    for pipe in pipelines:
+        add_term(pipe.get("name"))
+        add_term(pipe.get("category"))
+        for comp in pipe.get("components", []):
+            add_term(comp)
+
+    # 4. Medallion transformations/patterns/governance
+    for layer_val in medallion.values():
+        if isinstance(layer_val, dict):
+            for field in ("transformations", "patterns", "quality_checks", "governance"):
+                for val in as_str_list(layer_val.get(field)):
+                    add_term(val)
+
+    # 5. Consumers
+    for cons in consumers:
+        add_term(cons.get("name"))
+        add_term(cons.get("category"))
+        for comp in cons.get("components", []):
+            add_term(comp)
+
+    # 6. Agent use cases
+    for uc in agent_usecases:
+        add_term(uc.get("name"))
+        for comp in uc.get("components", []):
+            add_term(comp)
+
+    # 7. Citation index keys/titles
+    for cit in citations.get("citation_index", []):
+        add_term(cit.get("id"))
+        add_term(cit.get("title"))
+
+    # 8. Explicit link/doc/connector keys embedded anywhere in raw YAML (excluding other clouds)
+    def walk_yaml_refs(obj: Any, *, in_cloud_integrations: bool = False) -> None:
+        if isinstance(obj, dict):
+            for k, v in obj.items():
+                kl = str(k).lower()
+                if in_cloud_integrations and kl in VALID_CLOUDS and kl != cloud_integrations.get("cloud"):
+                    continue
+                if kl in _LINK_REF_KEYS:
+                    if isinstance(v, str):
+                        add_term(v)
+                    elif isinstance(v, list):
+                        for item in as_str_list(v):
+                            add_term(item)
+                    elif isinstance(v, dict):
+                        for sub_k in v:
+                            add_term(str(sub_k))
+                walk_yaml_refs(
+                    v,
+                    in_cloud_integrations=(in_cloud_integrations or kl == "cloud_integrations"),
+                )
+        elif isinstance(obj, list):
+            for elem in obj:
+                walk_yaml_refs(elem, in_cloud_integrations=in_cloud_integrations)
+
+    walk_yaml_refs(arch_yaml)
+
+    combined_corpus = blueprint_corpus
+    if extra_chunks:
+        combined_corpus = f"{blueprint_corpus}{normalize_text(' '.join(extra_chunks))} "
+    corpus_tokens = set(tokenize(combined_corpus))
+    return exact_keys, combined_corpus, corpus_tokens
+
+
+def _extract_implementation_docs(
+    raw_links: Any,
+    raw_platform_docs: Any,
+    *,
+    cloud: str,
+    exact_keys: set[str],
+    corpus: str,
+    corpus_tokens: set[str],
+    max_items: int = MAX_IMPLEMENTATION_DOCS,
+) -> list[dict[str, str]]:
+    """Resolve compact, deduplicated, cloud-specific implementation docs for matched board items."""
+    candidates: list[dict[str, Any]] = []
+    candidates.extend(_normalize_doc_links(raw_links, cloud, source="links"))
+    candidates.extend(_normalize_doc_links(raw_platform_docs, cloud, source="platform_docs"))
+
+    scored: list[tuple[int, int, str, str, dict[str, Any]]] = []
+    for rec in candidates:
+        terms = rec["_terms"]
+        tier = 0
+        for term in terms:
+            if term in exact_keys:
+                tier = max(tier, 3)
+                break
+        if tier < 3:
+            for term in terms:
+                if len(term) >= 3 and f" {term} " in corpus:
+                    tier = max(tier, 2)
+                    break
+        if tier < 2:
+            for term in terms:
+                t_tokens = tokenize(term)
+                if len(t_tokens) >= 2 and all(tok in corpus_tokens for tok in t_tokens):
+                    tier = max(tier, 1)
+                    break
+
+        if tier > 0:
+            src_prio = 0 if rec["source"] == "links" else 1
+            scored.append((tier, src_prio, rec["component"].lower(), rec["url"], rec))
+
+    scored.sort(key=lambda row: (-row[0], row[1], row[2], row[3]))
+
+    out: list[dict[str, str]] = []
+    seen_urls: set[str] = set()
+    for _tier, _prio, _comp_low, _url, rec in scored:
+        url_key = _canonical_url_key(rec["url"])
+        if url_key in seen_urls:
+            continue
+        seen_urls.add(url_key)
+        out.append(
+            {
+                "component": rec["component"],
+                "url": rec["url"],
+                "cloud": rec["cloud"],
+                "source": rec["source"],
+            }
+        )
+        if len(out) >= max_items:
+            break
+    return out
+
+
 def build_viewer_url(base_url: str, industry_id: str, cloud: str) -> str:
     clean_base = base_url.rstrip("/")
     return (
@@ -2070,6 +2718,7 @@ def summarize_industry(
     stages_raw: Any,
     platform_docs_raw: Any,
     regions_raw: Any,
+    links_raw: Any = None,
 ) -> dict[str, Any]:
     if not isinstance(arch_yaml, dict):
         raise RefArchLookupError(
@@ -2122,6 +2771,26 @@ def summarize_industry(
         blueprint_corpus,
     )
 
+    exact_keys, match_corpus, match_tokens = _collect_board_match_targets(
+        arch_yaml,
+        sources=sources,
+        cloud_integrations=cloud_integrations,
+        pipelines=pipelines,
+        medallion=medallion,
+        consumers=consumers,
+        agent_usecases=agent_usecases,
+        citations=citations,
+        blueprint_corpus=blueprint_corpus,
+    )
+    implementation_docs = _extract_implementation_docs(
+        links_raw,
+        platform_docs_raw,
+        cloud=cloud,
+        exact_keys=exact_keys,
+        corpus=match_corpus,
+        corpus_tokens=match_tokens,
+    )
+
     return {
         "industry": {
             "id": industry_id,
@@ -2142,6 +2811,7 @@ def summarize_industry(
             "region": region_summary,
         },
         "citations": citations,
+        "implementation_docs": implementation_docs,
     }
 
 
@@ -2312,9 +2982,10 @@ def format_industry_markdown(payload: dict[str, Any]) -> str:
         else:
             lines.append(f"- **Region:** {reg.get('note')}")
 
-        # Citations
+        # Citations & Implementation Docs
         cits = board["citations"]
-        if cits.get("citation_index") or cits.get("platform_docs"):
+        impl_docs = board.get("implementation_docs", [])
+        if cits.get("citation_index") or cits.get("platform_docs") or impl_docs:
             lines.append("\n## Citations & Platform Docs")
             for c in cits.get("citation_index", []):
                 title = c.get("title") or c.get("url") or c["id"]
@@ -2322,6 +2993,12 @@ def format_industry_markdown(payload: dict[str, Any]) -> str:
                 lines.append(f"- [{c['id']}] {title}{url}")
             for d in cits.get("platform_docs", []):
                 lines.append(f"- **{d['topic']}:** {d['url']}")
+            if impl_docs:
+                lines.append(f"\n### Implementation docs (`{payload['cloud']}`)")
+                for doc in impl_docs:
+                    lines.append(
+                        f"- **{doc['component']}** (`{doc['source']}`): {doc['url']}"
+                    )
 
     return "\n".join(lines)
 
@@ -2552,6 +3229,7 @@ def run_cli(argv: list[str] | None = None) -> tuple[int, str]:
     accelerators_raw = reader.read_json("resources/accelerators.json", required=False)
     stages_raw = reader.read_json("resources/stages.json", required=False)
     platform_docs_raw = reader.read_json("resources/platform_docs.json", required=False)
+    links_raw = reader.read_json("resources/links.json", required=False)
     # IMPORTANT: Load resources/regions.json ONLY when --region is explicitly provided.
     regions_raw = (
         reader.read_json("resources/regions.json", required=False)
@@ -2571,6 +3249,7 @@ def run_cli(argv: list[str] | None = None) -> tuple[int, str]:
             stages_raw=stages_raw,
             platform_docs_raw=platform_docs_raw,
             regions_raw=regions_raw,
+            links_raw=links_raw,
         )
         for ind_id in industry_ids
     ]
