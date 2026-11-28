@@ -78,14 +78,14 @@ Currently explicitly targets **Workspace Genie Code** primary and Claude Code / 
 
 ## 5. [Done] `skills/genie-deep-research` (initial CLI pass) & `ideas/` (focused scope: `ideas/README.md` only)
 
-- **[`skills/genie-deep-research/SKILL.md`](./skills/genie-deep-research/SKILL.md):** Completed initial terminology consistency pass (`Genie Code CLI` / `Workspace Genie Code`) and shared metadata conventions. Superseded by Section 6 below to specialize and rename the skill to `databricks-architecture-plan`.
+- **`skills/genie-deep-research/SKILL.md`:** Completed initial terminology consistency pass (`Genie Code CLI` / `Workspace Genie Code`) and shared metadata conventions. Superseded by Section 6 below to specialize and rename the skill to `databricks-architecture-plan`.
 - **[`ideas/README.md`](./ideas/README.md)** (focused scope — `ideas/README.md` only; individual `ideas/0*.md` docs left unchanged): Update default target labels from "Genie Code workspace skill" to "Genie Code CLI skill (with Workspace fallback)" so planned plugins follow the new direction.
 
 ---
 
-## 6. Evolve `skills/genie-deep-research` -> `skills/databricks-architecture-plan`
+## 6. [Done] Evolve `skills/genie-deep-research` -> `skills/databricks-architecture-plan`
 
-**Planned Files:** Rename [`skills/genie-deep-research/`](./skills/genie-deep-research/) to `skills/databricks-architecture-plan/` (`SKILL.md`, `references/research-surfaces.md`, `references/architecture-planning-playbook.md`, `scripts/ref_arch_lookup.py`, `agents/openai.yaml`), and update [`README.md`](./README.md).
+**Files:** Replaced `skills/genie-deep-research/` with [`skills/databricks-architecture-plan/`](./skills/databricks-architecture-plan/) ([`SKILL.md`](./skills/databricks-architecture-plan/SKILL.md), [`references/research-surfaces.md`](./skills/databricks-architecture-plan/references/research-surfaces.md), [`references/architecture-planning-playbook.md`](./skills/databricks-architecture-plan/references/architecture-planning-playbook.md), [`scripts/ref_arch_lookup.py`](./skills/databricks-architecture-plan/scripts/ref_arch_lookup.py), [`tests/test_ref_arch_lookup.py`](./skills/databricks-architecture-plan/tests/test_ref_arch_lookup.py), [`agents/openai.yaml`](./skills/databricks-architecture-plan/agents/openai.yaml)), and updated [`README.md`](./README.md).
 
 Currently `genie-deep-research` is mostly a generic multi-track research harness with Databricks surface wiring. Refocus and rename it to **`databricks-architecture-plan`** so it acts as a specialized, strictly read-only **Databricks project & architecture planning research skill** that triangulates official industry blueprints and platform maturity against the user's live workspace/Unity Catalog estate and local repository.
 
@@ -113,16 +113,40 @@ Currently `genie-deep-research` is mostly a generic multi-track research harness
 
 ---
 
+## 7. [Next Iteration] `skills/databricks-architecture-plan` — Implementation Detail via Databricks-Authored Skills & Official Docs
+
+**Files:** [`skills/databricks-architecture-plan/SKILL.md`](./skills/databricks-architecture-plan/SKILL.md), [`skills/databricks-architecture-plan/references/research-surfaces.md`](./skills/databricks-architecture-plan/references/research-surfaces.md), [`skills/databricks-architecture-plan/references/architecture-planning-playbook.md`](./skills/databricks-architecture-plan/references/architecture-planning-playbook.md), [`skills/databricks-architecture-plan/scripts/ref_arch_lookup.py`](./skills/databricks-architecture-plan/scripts/ref_arch_lookup.py), [`skills/databricks-architecture-plan/tests/test_ref_arch_lookup.py`](./skills/databricks-architecture-plan/tests/test_ref_arch_lookup.py).
+
+Currently `databricks-architecture-plan` uses built-in `~/.genie/skills/.system/` skills mostly for live workspace inspection (Lane 3) and `docs.databricks.com/llms.txt` mostly for cloud parity and GA/Preview maturity (Lane 2). Extend the skill so plans are grounded in **implementation-level detail**—exact APIs, DABs resource schemas, Lakeflow syntax, Serverless constraints, auth patterns, and downstream execution skills.
+
+- **Broaden Lane 2 into Platform Fit, Official Docs & Implementation Detail:**
+  - **Databricks-authored agent skills lookup (read-only):**
+    - In **Genie Code CLI**, dynamically discover and read relevant locally installed Databricks-authored skills (`~/.genie/skills/.system/`, `~/.databricks/aitools/skills/` installed via `databricks aitools install`, plus any configured Databricks Skills MCP or Unity Gateway skills) matching the planned stack (DABs, Lakeflow Spark Declarative Pipelines, Lakeflow Connect / Zerobus, Unity Catalog, Metric Views, Genie Agents, Databricks Apps, Vector Search / Mosaic AI, MLflow, AI/BI Dashboards). Reading local skill files is 100% read-only and still provides authoritative Databricks implementation patterns even when outbound web is blocked by Compliance Security Profile (CSP).
+    - In **Workspace Genie Code**, use available workspace/Unity Gateway skills or Databricks Skills / Docs MCP when configured, never assuming local filesystem paths or CLI access.
+  - **Official Databricks documentation deep-dive:**
+    - Prefer a configured **Databricks Docs MCP server** first, then cloud-specific `docs.databricks.com` URLs surfaced from Reference Architecture metadata (`platform_docs.json` / `links.json`) and `https://docs.databricks.com/llms.txt`, verifying concrete critical-path prerequisites (connector CDC limits, Serverless compatibility, UC grant requirements, OBO vs. service-principal auth, DABs resource definitions).
+- **Update [`references/research-surfaces.md`](./skills/databricks-architecture-plan/references/research-surfaces.md):**
+  - Add **Databricks-authored skills** and **Databricks Docs MCP** to the Surface Detection & Fallback Matrix.
+  - Update the **Primary-source hierarchy** to place official Databricks documentation (`docs.databricks.com` / Docs MCP) and Databricks-authored agent skills ahead of Reference Architecture Explorer metadata for implementation syntax and constraints.
+- **Update [`references/architecture-planning-playbook.md`](./skills/databricks-architecture-plan/references/architecture-planning-playbook.md) & [`SKILL.md`](./skills/databricks-architecture-plan/SKILL.md):**
+  - Add a compact **Implementation Blueprint & Skill Handoff** table inside the Phased Roadmap section mapping each major component/phase -> verified implementation detail & prerequisite (cited to official docs or Databricks-authored skill) -> exact Databricks-authored or sibling skill to invoke during build.
+  - Record inspected Databricks-authored skills and official doc pages in **Scope searched** (and any unavailable Docs/Skills surfaces in **Unresolved**).
+- **Enhance [`scripts/ref_arch_lookup.py`](./skills/databricks-architecture-plan/scripts/ref_arch_lookup.py) & [`tests/test_ref_arch_lookup.py`](./skills/databricks-architecture-plan/tests/test_ref_arch_lookup.py):**
+  - Resolve cloud-specific component documentation URLs from `resources/links.json` for matched tiles (filtered to the selected `--cloud`) so Lane 2 receives direct `docs.databricks.com` implementation links without extra search hops; keep output compact and add offline unit tests covering `links.json` resolution.
+
+---
+
 ## Execution Steps
 
 - [x] 1. **Confirm open decisions** (below; `mcp-genie-agent-versioning` deferred).
 - [x] 2. **Update repo root** — update `README.md`, add `AGENTS.md` (`.agents/skills/` symlinks intentionally skipped).
 - [x] 3. **Update `skills/genie-ontology-readiness`** — reframe `SKILL.md` and `references/` to CLI-primary / Workspace-secondary, add `agents/openai.yaml`.
 - [x] 4. **Update `skills/genie-agent-optimization-loop` & normalize `skills/genie-deep-research`** — align runtime priority, terminology, headless CLI behavior, and `agents/openai.yaml` across all three skills.
-- [x] 5. **[Deferred] Update `mcp/mcp-genie-agent-versioning`** — update docs/instructions for Genie Code CLI primary + Workspace secondary, make auth/tool error text runtime-agnostic, and (if approved) implement + test local `stdio` transport mode.
+- [ ] 5. **[Deferred] Update `mcp/mcp-genie-agent-versioning`** — update docs/instructions for Genie Code CLI primary + Workspace secondary, make auth/tool error text runtime-agnostic, and (if approved) implement + test local `stdio` transport mode.
 - [x] 6. **Align `ideas/README.md`** (focused scope: `ideas/README.md` only).
-- [ ] 7. **Evolve `skills/genie-deep-research` -> `skills/databricks-architecture-plan`** — rename directory, author specialized `SKILL.md`, `references/architecture-planning-playbook.md`, updated `references/research-surfaces.md`, deterministic `scripts/ref_arch_lookup.py` (with local tests), `agents/openai.yaml`, and update `README.md`.
-- [ ] 8. **Verify** — verify `scripts/ref_arch_lookup.py` tests, validate all internal Markdown links and YAML frontmatter across `skills/`, and review `git diff` (run `mcp/mcp-genie-agent-versioning` checks when Section 2 is resumed).
+- [x] 7. **Evolve `skills/genie-deep-research` -> `skills/databricks-architecture-plan`** — rename directory, author specialized `SKILL.md`, `references/architecture-planning-playbook.md`, updated `references/research-surfaces.md`, deterministic `scripts/ref_arch_lookup.py` (with local tests), `agents/openai.yaml`, and update `README.md`.
+- [x] 8. **Verify** — verify `scripts/ref_arch_lookup.py` tests, validate all internal Markdown links and YAML frontmatter across `skills/`, and review `git diff` (Section 2 `mcp-genie-agent-versioning` remains deferred; run its verification suite when Section 2 is resumed).
+- [ ] 9. **[Next Iteration] Enrich `skills/databricks-architecture-plan` with Databricks-authored skills & official docs implementation detail** — broaden Lane 2, update `research-surfaces.md` and `architecture-planning-playbook.md` (Implementation Blueprint & Skill Handoff), add `links.json` cloud-specific doc resolution + tests in `ref_arch_lookup.py`, and re-verify.
 
 ---
 

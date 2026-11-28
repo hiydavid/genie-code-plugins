@@ -1,0 +1,785 @@
+"""Offline unit tests for skills/databricks-architecture-plan/scripts/ref_arch_lookup.py."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+from urllib.error import HTTPError, URLError
+
+SCRIPT_PATH = (
+    Path(__file__).resolve().parent.parent / "scripts" / "ref_arch_lookup.py"
+)
+
+
+def _load_module():
+    spec = importlib.util.spec_from_file_location("ref_arch_lookup", SCRIPT_PATH)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["ref_arch_lookup"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+ral = _load_module()
+
+
+RETAIL_YAML = """\
+name: Retail & CPG
+description: End-to-end lakehouse blueprint for omnichannel retail, POS, and consumer packaged goods.
+sources:
+  - name: SAP S/4HANA
+    id: sap_s4hana
+    category: ERP
+    core: true
+    connector: sap_erp
+    data_out:
+      batch:
+        volume: "80 GB/day"
+        interval: "hourly"
+        format: "Parquet"
+      stream:
+        volume: "2k events/sec"
+        interval: "near-real-time"
+  - name: Point of Sale (POS)
+    id: pos_events
+    category: Store Operations
+    core: true
+    data_out:
+      stream:
+        volume: "15k events/sec"
+        interval: "real-time"
+        format: "JSON"
+  - name: Salesforce Commerce Cloud
+    id: sfcc
+    category: E-Commerce
+    core: false
+    connector: salesforce
+    data_out:
+      batch:
+        volume: "12 GB/day"
+        interval: "15 min"
+cloud_integrations:
+  aws:
+    - name: Amazon S3
+      category: Object Storage
+      description: Landing zone and Unity Catalog external locations.
+    - name: Amazon Kinesis
+      category: Streaming
+      description: Real-time POS event ingestion.
+  azure:
+    - name: Azure Data Lake Storage Gen2
+      category: Object Storage
+      description: Landing zone and Unity Catalog external locations.
+    - name: Azure Event Hubs
+      category: Streaming
+      description: Real-time POS event ingestion.
+  gcp:
+    - name: Google Cloud Storage
+      category: Object Storage
+      description: Landing zone and Unity Catalog external locations.
+pipelines:
+  - name: POS Streaming Ingestion
+    category: streaming
+    components:
+      - Lakeflow Spark Declarative Pipelines
+      - Auto Loader
+    description: Ingest POS JSON events continuously into Bronze and deduplicate into Silver.
+  - name: ERP Incremental CDC
+    category: batch
+    components:
+      - Lakeflow Connect
+      - Databricks Workflows
+    description: Incremental SAP table replication into Bronze Delta tables.
+medallion:
+  Bronze:
+    description: Raw immutable POS events, ERP extracts, and e-commerce clickstream.
+    tables:
+      - bronze_pos_transactions
+      - bronze_sap_orders
+  Silver:
+    description: Conformed customer, SKU, store, and order entities with data quality expectations.
+    tables:
+      - silver_orders
+      - silver_inventory_positions
+    transformations:
+      - Deduplication
+      - SCD Type 2
+  Gold:
+    description: Curated retail KPIs, Metric Views, and ML feature tables.
+    tables:
+      - gold_daily_store_sales
+      - gold_demand_forecast_features
+consumers:
+  - name: Merchandising AI/BI Dashboards
+    category: BI
+    core: true
+    components:
+      - AI/BI Dashboards
+      - Metric Views
+    description: Store margin, sell-through, and stockout dashboards.
+  - name: Store Operations Genie Space
+    category: Conversational Analytics
+    components:
+      - Genie Spaces
+    description: Natural-language analytics for regional managers.
+agent_usecases:
+  - name: Autonomous Stockout Triage Agent
+    problem: Regional planners detect store stockouts too late to rebalance inventory.
+    components:
+      - Genie Spaces
+      - Mosaic AI Agent Framework
+      - Unity Catalog
+    kpis:
+      - On-shelf availability +3.5%
+      - Lost sales reduction -18%
+    sample_questions:
+      - "Which Midwest stores have less than 2 days of cover on top 50 SKUs?"
+      - "What promo events explain the stockout spike in region 4?"
+citation_index:
+  "1":
+    title: "NRF Retail Data Standards"
+    url: "https://example.org/nrf-standards"
+    source: "NRF"
+"""
+
+SUPPLY_CHAIN_YAML = """\
+name: Supply Chain & Logistics
+description: Real-time control tower for inventory visibility, shipment tracking, and fulfillment optimization.
+sources:
+  - name: Manhattan WMS
+    id: wms
+    category: Warehouse Management
+    core: true
+    data_out:
+      batch:
+        volume: "25 GB/day"
+        interval: "30 min"
+  - name: Fleet Telematics
+    id: telematics
+    category: IoT & Logistics
+    core: false
+    data_out:
+      stream:
+        volume: "50k msg/sec"
+        interval: "real-time"
+cloud_integrations:
+  aws:
+    - name: Amazon MSK
+      category: Streaming
+  azure:
+    - name: Azure IoT Hub
+      category: IoT
+pipelines:
+  - name: Control Tower Stream
+    category: streaming
+    components:
+      - Lakeflow Spark Declarative Pipelines
+medallion:
+  Bronze:
+    description: Raw WMS extracts and GPS pings.
+  Silver:
+    description: Unified shipments, routes, and warehouse inventory.
+  Gold:
+    description: OTIF metrics and carrier SLA scorecards.
+consumers:
+  - name: Control Tower App
+    category: Operational Apps
+    components:
+      - Databricks Apps
+agent_usecases:
+  - name: Disruption Rerouting Copilot
+    problem: Port delays require rapid carrier re-allocation across distribution centers.
+    components:
+      - Mosaic AI Agent Framework
+      - Databricks Apps
+    kpis:
+      - OTIF improvement +4%
+    sample_questions:
+      - "Which delayed containers threaten next-week store promotions?"
+citation_index:
+  - id: "1"
+    title: "GS1 EPCIS Supply Chain Standard"
+    url: "https://example.org/gs1-epcis"
+"""
+
+
+def _write_fixture_tree(root: Path, *, include_aliases: bool = True) -> None:
+    (root / "architectures").mkdir(parents=True, exist_ok=True)
+    (root / "resources").mkdir(parents=True, exist_ok=True)
+
+    manifest = [
+        {"id": "retail_cpg", "label": "Retail & CPG", "built": True},
+        {"id": "supply_chain", "label": "Supply Chain & Logistics", "built": True},
+        {"id": "healthcare_provider", "label": "Healthcare Provider", "built": True},
+        {"id": "banking_capital_markets", "label": "Banking & Capital Markets", "built": False},
+    ]
+    (root / "architectures" / "manifest.json").write_text(
+        json.dumps(manifest, indent=2), encoding="utf-8"
+    )
+    (root / "architectures" / "retail_cpg.yaml").write_text(RETAIL_YAML, encoding="utf-8")
+    (root / "architectures" / "supply_chain.yaml").write_text(
+        SUPPLY_CHAIN_YAML, encoding="utf-8"
+    )
+
+    if include_aliases:
+        aliases = {
+            "retail_cpg": ["ecommerce", "grocery", "omnichannel", "merchandising"],
+            "supply_chain": ["logistics", "warehouse", "fulfillment", "control tower"],
+            "healthcare_provider": ["hospital", "ehr", "fhir", "clinical"],
+        }
+        (root / "resources" / "aliases.json").write_text(
+            json.dumps(aliases, indent=2), encoding="utf-8"
+        )
+
+    connectors = [
+        {
+            "id": "sap_erp",
+            "name": "Lakeflow Connect for SAP",
+            "type": "Enterprise ERP",
+            "stage": "Public Preview",
+            "aliases": ["sap", "sap s/4hana"],
+            "url": "https://docs.databricks.com/en/ingestion/lakeflow-connect/sap.html",
+        },
+        {
+            "id": "salesforce",
+            "name": "Lakeflow Connect for Salesforce",
+            "type": "SaaS",
+            "stage": "GA",
+            "aliases": ["salesforce", "sfcc"],
+            "url": "https://docs.databricks.com/en/ingestion/lakeflow-connect/salesforce.html",
+        },
+    ]
+    (root / "resources" / "connectors.json").write_text(
+        json.dumps(connectors, indent=2), encoding="utf-8"
+    )
+
+    accelerators = [
+        {
+            "name": "Fine-Grained Demand Forecasting",
+            "industries": ["retail_cpg", "supply_chain"],
+            "url": "https://www.databricks.com/solutions/accelerators/demand-forecasting",
+            "description": "Hierarchical SKU-store demand forecasting at scale.",
+            "tags": ["forecasting", "ml"],
+        },
+        {
+            "name": "Digital Twin Supply Chain",
+            "industries": ["supply_chain"],
+            "url": "https://www.databricks.com/solutions/accelerators/supply-chain-digital-twin",
+            "description": "End-to-end inventory and routing simulation.",
+        },
+        {
+            "name": "Clinical Patient Risk Stratification",
+            "industries": ["healthcare_provider"],
+            "url": "https://www.databricks.com/solutions/accelerators/patient-risk",
+            "description": "FHIR-based risk modeling.",
+        },
+    ]
+    (root / "resources" / "accelerators.json").write_text(
+        json.dumps(accelerators, indent=2), encoding="utf-8"
+    )
+
+    stages = [
+        {
+            "feature": "Unity Catalog",
+            "clouds": {"aws": "GA", "azure": "GA", "gcp": "GA"},
+        },
+        {
+            "feature": "Lakeflow Connect",
+            "clouds": {"aws": "GA", "azure": "GA", "gcp": "Public Preview"},
+            "notes": "Connector-specific GA varies.",
+        },
+        {
+            "feature": "Metric Views",
+            "clouds": {"aws": "Public Preview", "azure": "Public Preview", "gcp": "Beta"},
+            "notes": "Governed semantic layer metrics.",
+        },
+        {
+            "feature": "Genie Spaces",
+            "clouds": {"aws": "GA", "azure": "GA", "gcp": "Public Preview"},
+        },
+    ]
+    (root / "resources" / "stages.json").write_text(
+        json.dumps(stages, indent=2), encoding="utf-8"
+    )
+
+    platform_docs = {
+        "Unity Catalog": {
+            "aws": "https://docs.databricks.com/aws/en/data-governance/unity-catalog/",
+            "azure": "https://learn.microsoft.com/en-us/azure/databricks/data-governance/unity-catalog/",
+            "gcp": "https://docs.gcp.databricks.com/en/data-governance/unity-catalog/",
+        },
+        "Lakeflow Connect": {
+            "aws": "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/",
+            "azure": "https://learn.microsoft.com/en-us/azure/databricks/ingestion/lakeflow-connect/",
+            "gcp": "https://docs.gcp.databricks.com/en/ingestion/lakeflow-connect/",
+        },
+        "Genie Spaces": {
+            "aws": "https://docs.databricks.com/aws/en/genie/",
+            "azure": "https://learn.microsoft.com/en-us/azure/databricks/genie/",
+        },
+    }
+    (root / "resources" / "platform_docs.json").write_text(
+        json.dumps(platform_docs, indent=2), encoding="utf-8"
+    )
+
+    regions = {
+        "aws": {
+            "us-east-1": {
+                "name": "US East (N. Virginia)",
+                "features": {
+                    "Unity Catalog": "GA",
+                    "Lakeflow Connect": "GA",
+                    "Genie Spaces": "GA",
+                    "Metric Views": "Public Preview",
+                    "Dedicated Sovereign HSM": False,
+                },
+            },
+            "eu-central-1": {
+                "name": "Europe (Frankfurt)",
+                "features": {
+                    "Unity Catalog": "GA",
+                    "Genie Spaces": "Public Preview",
+                },
+            },
+        },
+        "azure": {
+            "eastus": {
+                "name": "East US",
+                "features": {
+                    "Unity Catalog": True,
+                    "Lakeflow Connect": True,
+                    "Genie Spaces": True,
+                },
+            }
+        },
+    }
+    (root / "resources" / "regions.json").write_text(
+        json.dumps(regions, indent=2), encoding="utf-8"
+    )
+
+
+class TestRefArchLookup(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.fixture_dir = Path(self._tmp.name)
+        _write_fixture_tree(self.fixture_dir)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def test_list_json_and_markdown(self) -> None:
+        code, out = ral.run_cli(["--list", "--local-dir", str(self.fixture_dir)])
+        self.assertEqual(code, 0)
+        data = json.loads(out)
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["mode"], "list")
+        self.assertEqual(data["total"], 4)
+        self.assertEqual(data["built_count"], 3)
+        self.assertEqual(
+            [row["id"] for row in data["industries"]],
+            ["retail_cpg", "supply_chain", "healthcare_provider", "banking_capital_markets"],
+        )
+
+        code_md, out_md = ral.run_cli(
+            ["--list", "--format", "markdown", "--local-dir", str(self.fixture_dir)]
+        )
+        self.assertEqual(code_md, 0)
+        self.assertIn("| `retail_cpg` | Retail & CPG | yes |", out_md)
+        self.assertIn("| `banking_capital_markets` | Banking & Capital Markets | no |", out_md)
+
+    def test_search_with_aliases_and_top(self) -> None:
+        code, out = ral.run_cli(
+            ["--search", "omnichannel grocery", "--top", "2", "--local-dir", str(self.fixture_dir)]
+        )
+        self.assertEqual(code, 0)
+        data = json.loads(out)
+        self.assertTrue(data["ok"])
+        self.assertTrue(data["aliases_loaded"])
+        self.assertEqual(data["best_match"]["id"], "retail_cpg")
+        self.assertLessEqual(len(data["matches"]), 2)
+
+        # Deterministic markdown rendering
+        code_md, out_md = ral.run_cli(
+            [
+                "--search",
+                "control tower fulfillment",
+                "--format",
+                "markdown",
+                "--local-dir",
+                str(self.fixture_dir),
+            ]
+        )
+        self.assertEqual(code_md, 0)
+        self.assertIn("`supply_chain`", out_md)
+
+    def test_search_without_aliases_file(self) -> None:
+        (self.fixture_dir / "resources" / "aliases.json").unlink()
+        code, out = ral.run_cli(
+            ["--search", "healthcare", "--local-dir", str(self.fixture_dir)]
+        )
+        self.assertEqual(code, 0)
+        data = json.loads(out)
+        self.assertFalse(data["aliases_loaded"])
+        self.assertEqual(data["best_match"]["id"], "healthcare_provider")
+
+    def test_single_industry_summary_and_no_regions_fetch_without_flag(self) -> None:
+        # Corrupt regions.json intentionally to prove it is NOT read unless --region is passed!
+        (self.fixture_dir / "resources" / "regions.json").write_text(
+            "{INVALID JSON", encoding="utf-8"
+        )
+        code, out = ral.run_cli(
+            [
+                "--industry",
+                "retail_cpg",
+                "--cloud",
+                "azure",
+                "--local-dir",
+                str(self.fixture_dir),
+            ]
+        )
+        self.assertEqual(code, 0)
+        data = json.loads(out)
+        self.assertTrue(data["ok"])
+        self.assertEqual(data["cloud"], "azure")
+        self.assertIsNone(data["region"])
+        self.assertEqual(len(data["industries"]), 1)
+
+        board = data["industries"][0]
+        self.assertEqual(board["industry"]["id"], "retail_cpg")
+        self.assertEqual(board["industry"]["name"], "Retail & CPG")
+        self.assertEqual(
+            board["viewer_url"],
+            f"{ral.DEFAULT_BASE_URL}/index.html?industry=retail_cpg&cloud=azure",
+        )
+
+        # Sources grouped, core tiles highlighted, data_out & matched connectors present
+        sources = board["sources"]
+        self.assertEqual(sources["total_count"], 3)
+        self.assertEqual(sources["core_count"], 2)
+        self.assertIn("SAP S/4HANA", sources["core_tiles"])
+        self.assertIn("Point of Sale (POS)", sources["core_tiles"])
+        conn_ids = {c["id"] for c in sources["matched_connectors"]}
+        self.assertEqual(conn_ids, {"sap_erp", "salesforce"})
+
+        # Cloud integrations filtered for Azure
+        ci = board["cloud_integrations"]
+        self.assertEqual(ci["cloud"], "azure")
+        ci_names = {item["name"] for item in ci["items"]}
+        self.assertIn("Azure Data Lake Storage Gen2", ci_names)
+        self.assertNotIn("Amazon S3", ci_names)
+
+        # Medallion layers
+        self.assertEqual(set(board["medallion"].keys()), {"Bronze", "Silver", "Gold"})
+
+        # Agent use cases
+        self.assertEqual(len(board["agent_usecases"]), 1)
+        uc = board["agent_usecases"][0]
+        self.assertEqual(uc["name"], "Autonomous Stockout Triage Agent")
+        self.assertIn("problem", uc)
+        self.assertIn("Genie Spaces", uc["components"])
+        self.assertEqual(len(uc["kpis"]), 2)
+        self.assertEqual(len(uc["sample_questions"]), 2)
+
+        # Accelerators matched for retail_cpg only
+        acc_names = [a["name"] for a in board["accelerators"]]
+        self.assertEqual(acc_names, ["Fine-Grained Demand Forecasting"])
+
+        # Maturity & region (regions.json was skipped)
+        mr = board["maturity_and_region"]
+        self.assertFalse(mr["region"]["requested"])
+        non_ga_features = {f["feature"] for f in mr["stages"]["non_ga_flags"]}
+        self.assertIn("Metric Views", non_ga_features)
+
+        # Citations + Azure platform docs
+        cits = board["citations"]
+        self.assertEqual(len(cits["citation_index"]), 1)
+        self.assertEqual(cits["citation_index"][0]["title"], "NRF Retail Data Standards")
+        doc_urls = [d["url"] for d in cits["platform_docs"]]
+        self.assertTrue(all("learn.microsoft.com" in u for u in doc_urls))
+
+    def test_two_adjacent_industries_comma_and_repeated_and_markdown(self) -> None:
+        code1, out1 = ral.run_cli(
+            [
+                "--industry",
+                "retail_cpg,supply_chain",
+                "--cloud",
+                "aws",
+                "--local-dir",
+                str(self.fixture_dir),
+            ]
+        )
+        self.assertEqual(code1, 0)
+        data1 = json.loads(out1)
+        self.assertEqual(
+            [b["industry"]["id"] for b in data1["industries"]],
+            ["retail_cpg", "supply_chain"],
+        )
+
+        code2, out2 = ral.run_cli(
+            [
+                "--industry",
+                "retail_cpg",
+                "--industry",
+                "supply_chain",
+                "--format",
+                "markdown",
+                "--local-dir",
+                str(self.fixture_dir),
+            ]
+        )
+        self.assertEqual(code2, 0)
+        self.assertIn("# Retail & CPG (`retail_cpg`)", out2)
+        self.assertIn("# Supply Chain & Logistics (`supply_chain`)", out2)
+        self.assertIn("Autonomous Stockout Triage Agent", out2)
+        self.assertIn("Disruption Rerouting Copilot", out2)
+        self.assertIn("Fine-Grained Demand Forecasting", out2)
+
+    def test_more_than_two_industries_rejected(self) -> None:
+        with self.assertRaises(ral.RefArchLookupError) as ctx:
+            ral.run_cli(
+                [
+                    "--industry",
+                    "retail_cpg,supply_chain,healthcare_provider",
+                    "--local-dir",
+                    str(self.fixture_dir),
+                ]
+            )
+        self.assertEqual(ctx.exception.code, "too_many_industries")
+        self.assertNotEqual(ctx.exception.exit_code, 0)
+
+    def test_region_lookup_matched_and_unmatched(self) -> None:
+        code, out = ral.run_cli(
+            [
+                "--industry",
+                "retail_cpg",
+                "--cloud",
+                "aws",
+                "--region",
+                "us-east-1",
+                "--local-dir",
+                str(self.fixture_dir),
+            ]
+        )
+        self.assertEqual(code, 0)
+        data = json.loads(out)
+        reg = data["industries"][0]["maturity_and_region"]["region"]
+        self.assertTrue(reg["requested"])
+        self.assertTrue(reg["matched"])
+        self.assertEqual(reg["matched_region"], "us-east-1")
+        self.assertEqual(reg["available_count"], 3)
+        self.assertEqual(reg["unavailable_count"], 1)
+        self.assertIn("Metric Views", reg["preview_or_limited"])
+
+        # Unmatched region returns suggestions
+        code2, out2 = ral.run_cli(
+            [
+                "--industry",
+                "retail_cpg",
+                "--cloud",
+                "aws",
+                "--region",
+                "us-east-99",
+                "--local-dir",
+                str(self.fixture_dir),
+            ]
+        )
+        self.assertEqual(code2, 0)
+        reg2 = json.loads(out2)["industries"][0]["maturity_and_region"]["region"]
+        self.assertTrue(reg2["requested"])
+        self.assertFalse(reg2["matched"])
+        self.assertIn("us-east-1", reg2["suggested_regions"])
+
+    def test_path_traversal_and_invalid_industry_ids_rejected(self) -> None:
+        bad_ids = [
+            "../manifest",
+            "../../etc/passwd",
+            "retail/cpg",
+            "Retail_CPG",
+            "retail-cpg",
+            "retail_cpg.yaml",
+            "",
+        ]
+        for bad in bad_ids:
+            with self.subTest(bad_id=bad):
+                with self.assertRaises(ral.RefArchLookupError) as ctx:
+                    ral.run_cli(["--industry", bad, "--local-dir", str(self.fixture_dir)])
+                self.assertEqual(ctx.exception.code, "invalid_industry_id")
+                self.assertEqual(ctx.exception.exit_code, ral.EXIT_INVALID_ARG)
+
+    def test_unknown_industry_returns_suggestions(self) -> None:
+        with self.assertRaises(ral.RefArchLookupError) as ctx:
+            ral.run_cli(["--industry", "retial_cpg", "--local-dir", str(self.fixture_dir)])
+        err = ctx.exception
+        self.assertEqual(err.code, "unknown_industry")
+        self.assertEqual(err.exit_code, ral.EXIT_NOT_FOUND)
+        payload = err.to_payload()
+        self.assertFalse(payload["ok"])
+        suggestion_ids = [s["id"] for s in payload["error"]["suggestions"]]
+        self.assertIn("retail_cpg", suggestion_ids)
+
+    def test_simulated_network_errors_return_structured_json(self) -> None:
+        # Simulate Compliance Security Profile / DNS block via URLError
+        with mock.patch.object(ral, "urlopen", side_effect=URLError("outbound blocked by CSP")):
+            with self.assertRaises(ral.RefArchLookupError) as ctx:
+                ral.run_cli(["--list", "--base-url", "https://example.invalid/app"])
+        err = ctx.exception
+        self.assertEqual(err.code, "network_error")
+        self.assertEqual(err.exit_code, ral.EXIT_NETWORK_ERROR)
+        payload = err.to_payload()
+        self.assertIn("Compliance Security Profile", payload["error"]["hint"])
+
+        # Simulate HTTP 403 Forbidden
+        http_403 = HTTPError(
+            url="https://example.invalid/app/architectures/manifest.json",
+            code=403,
+            msg="Forbidden",
+            hdrs={},  # type: ignore[arg-type]
+            fp=None,
+        )
+        with mock.patch.object(ral, "urlopen", side_effect=http_403):
+            with self.assertRaises(ral.RefArchLookupError) as ctx2:
+                ral.run_cli(["--list", "--base-url", "https://example.invalid/app"])
+        self.assertEqual(ctx2.exception.code, "network_error")
+        self.assertEqual(ctx2.exception.exit_code, ral.EXIT_NETWORK_ERROR)
+
+    def test_defensive_alternate_resource_schemas(self) -> None:
+        # First test dict-wrapped manifest {"industries": [...]}
+        (self.fixture_dir / "architectures" / "manifest.json").write_text(
+            json.dumps(
+                {
+                    "industries": [
+                        {"id": "retail_cpg", "label": "Retail & CPG", "built": True},
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
+        code_l, out_l = ral.run_cli(["--list", "--local-dir", str(self.fixture_dir)])
+        self.assertEqual(code_l, 0)
+        self.assertEqual(json.loads(out_l)["industries"][0]["id"], "retail_cpg")
+
+        # Next test direct dict keyed by industry for manifest, reverse aliases,
+        # dict connectors, dict accelerators, stage-bucketed stages, and feature-keyed regions.json
+        (self.fixture_dir / "architectures" / "manifest.json").write_text(
+            json.dumps({"retail_cpg": {"label": "Retail & CPG", "built": True}}),
+            encoding="utf-8",
+        )
+        (self.fixture_dir / "resources" / "aliases.json").write_text(
+            json.dumps({"shopper": "retail_cpg"}), encoding="utf-8"
+        )
+        (self.fixture_dir / "resources" / "connectors.json").write_text(
+            json.dumps({"sap_erp": {"name": "SAP Lakeflow", "type": "ERP"}}),
+            encoding="utf-8",
+        )
+        (self.fixture_dir / "resources" / "accelerators.json").write_text(
+            json.dumps(
+                {
+                    "retail_cpg": [
+                        {"name": "Store Promo Optimizer", "url": "https://example.org/promo"}
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
+        (self.fixture_dir / "resources" / "stages.json").write_text(
+            json.dumps({"GA": ["Unity Catalog"], "Beta": ["Metric Views"]}),
+            encoding="utf-8",
+        )
+        (self.fixture_dir / "resources" / "regions.json").write_text(
+            json.dumps(
+                {
+                    "Unity Catalog": {"aws": ["us-west-2"]},
+                    "Metric Views": {"aws": {"us-west-2": "Public Preview"}},
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        code_s, out_s = ral.run_cli(
+            ["--search", "shopper", "--local-dir", str(self.fixture_dir)]
+        )
+        self.assertEqual(code_s, 0)
+        self.assertEqual(json.loads(out_s)["best_match"]["id"], "retail_cpg")
+
+        code_i, out_i = ral.run_cli(
+            [
+                "--industry",
+                "retail_cpg",
+                "--cloud",
+                "aws",
+                "--region",
+                "us-west-2",
+                "--local-dir",
+                str(self.fixture_dir),
+            ]
+        )
+        self.assertEqual(code_i, 0)
+        board = json.loads(out_i)["industries"][0]
+        self.assertEqual(board["accelerators"][0]["name"], "Store Promo Optimizer")
+        self.assertEqual(board["maturity_and_region"]["region"]["matched_region"], "us-west-2")
+        self.assertEqual(
+            board["maturity_and_region"]["region"]["preview_or_limited"]["Metric Views"],
+            "Public Preview",
+        )
+
+    def test_fallback_yaml_parser_when_pyyaml_absent(self) -> None:
+        with mock.patch.object(ral, "yaml", None):
+            code, out = ral.run_cli(
+                ["--industry", "retail_cpg", "--local-dir", str(self.fixture_dir)]
+            )
+        self.assertEqual(code, 0)
+        board = json.loads(out)["industries"][0]
+        self.assertEqual(board["industry"]["name"], "Retail & CPG")
+        self.assertEqual(board["sources"]["core_count"], 2)
+        self.assertEqual(len(board["agent_usecases"][0]["sample_questions"]), 2)
+
+    def test_subprocess_cli_clean_stdout_and_error_exit(self) -> None:
+        ok_proc = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPT_PATH),
+                "--industry",
+                "retail_cpg",
+                "--cloud",
+                "gcp",
+                "--local-dir",
+                str(self.fixture_dir),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(ok_proc.returncode, 0, msg=ok_proc.stderr)
+        self.assertEqual(ok_proc.stderr, "")
+        parsed = json.loads(ok_proc.stdout)
+        self.assertTrue(parsed["ok"])
+        self.assertEqual(parsed["cloud"], "gcp")
+
+        err_proc = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPT_PATH),
+                "--industry",
+                "../evil",
+                "--local-dir",
+                str(self.fixture_dir),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(err_proc.returncode, 0)
+        self.assertEqual(err_proc.stderr, "")
+        err_parsed = json.loads(err_proc.stdout)
+        self.assertFalse(err_parsed["ok"])
+        self.assertEqual(err_parsed["error"]["code"], "invalid_industry_id")
+
+
+if __name__ == "__main__":
+    unittest.main()
