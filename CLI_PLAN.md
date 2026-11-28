@@ -4,9 +4,9 @@ This plan outlines the changes needed to make `genie-code-plugins` **Genie Code 
 
 ---
 
-## 1. Repository Root & Discovery Conventions
+## 1. [Done] Repository Root & Discovery Conventions
 
-**Files:** `README.md`, plus new root files (`AGENTS.md`, optional `.agents/skills/`).
+**Files:** [`README.md`](./README.md), [`AGENTS.md`](./AGENTS.md) (`.agents/skills/` symlinks intentionally skipped).
 
 - **Reposition [`README.md`](./README.md):**
   - State **Genie Code CLI** as primary and **Workspace Genie Code** as secondary.
@@ -40,9 +40,9 @@ Currently this MCP is built and documented strictly as a **Databricks App** cons
 
 ---
 
-## 3. `skills/genie-ontology-readiness`
+## 3. [Done] `skills/genie-ontology-readiness`
 
-**Files:** [`skills/genie-ontology-readiness/SKILL.md`](./skills/genie-ontology-readiness/SKILL.md), [`references/evidence-collection.md`](./skills/genie-ontology-readiness/references/evidence-collection.md), [`references/inspection-queries.md`](./skills/genie-ontology-readiness/references/inspection-queries.md), [`references/remediation-playbook.md`](./skills/genie-ontology-readiness/references/remediation-playbook.md), plus new `agents/openai.yaml`.
+**Files:** [`skills/genie-ontology-readiness/SKILL.md`](./skills/genie-ontology-readiness/SKILL.md), [`references/evidence-collection.md`](./skills/genie-ontology-readiness/references/evidence-collection.md), [`references/inspection-queries.md`](./skills/genie-ontology-readiness/references/inspection-queries.md), [`references/remediation-playbook.md`](./skills/genie-ontology-readiness/references/remediation-playbook.md), [`agents/openai.yaml`](./skills/genie-ontology-readiness/agents/openai.yaml).
 
 Currently explicitly targets **Workspace Genie Code** primary and Claude Code / Cursor secondary, and does not mention Genie Code CLI.
 
@@ -61,9 +61,9 @@ Currently explicitly targets **Workspace Genie Code** primary and Claude Code / 
 
 ---
 
-## 4. `skills/genie-agent-optimization-loop`
+## 4. [Done] `skills/genie-agent-optimization-loop`
 
-**Files:** [`skills/genie-agent-optimization-loop/SKILL.md`](./skills/genie-agent-optimization-loop/SKILL.md), [`references/optimization-protocol.md`](./skills/genie-agent-optimization-loop/references/optimization-protocol.md), [`agents/openai.yaml`](./skills/genie-agent-optimization-loop/agents/openai.yaml).
+**Files:** [`skills/genie-agent-optimization-loop/SKILL.md`](./skills/genie-agent-optimization-loop/SKILL.md), [`references/optimization-protocol.md`](./skills/genie-agent-optimization-loop/references/optimization-protocol.md), [`references/uc-artifacts.md`](./skills/genie-agent-optimization-loop/references/uc-artifacts.md), [`agents/openai.yaml`](./skills/genie-agent-optimization-loop/agents/openai.yaml).
 
 - **`SKILL.md`:**
   - Update **Runtime and scope** to explicitly name **Genie Code CLI** as primary (built-in `databricks-core` + `databricks-genie-agents`, explicit `--profile` on every command, local Python for deterministic canonical SHA-256 hashing and JSON diffing, optional `mcp-genie-agent-versioning`) and **Workspace Genie Code** as secondary (native tools, no terminal/CLI assumed).
@@ -76,27 +76,59 @@ Currently explicitly targets **Workspace Genie Code** primary and Claude Code / 
 
 ---
 
-## 5. `skills/genie-deep-research` & `ideas/`
+## 5. [Done] `skills/genie-deep-research` (initial CLI pass) & `ideas/` (focused scope: `ideas/README.md` only)
 
-- **[`skills/genie-deep-research/SKILL.md`](./skills/genie-deep-research/SKILL.md):** Already Genie Code CLI primary and Workspace Genie Code secondary — only needs a light consistency pass for terminology (`Genie Code CLI` / `Workspace Genie Code`) and shared metadata conventions.
-- **[`ideas/README.md`](./ideas/README.md)** (and optionally individual `ideas/*.md` docs): Update default target labels from "Genie Code workspace skill" to "Genie Code CLI skill (with Workspace fallback)" so planned plugins follow the new direction.
+- **[`skills/genie-deep-research/SKILL.md`](./skills/genie-deep-research/SKILL.md):** Completed initial terminology consistency pass (`Genie Code CLI` / `Workspace Genie Code`) and shared metadata conventions. Superseded by Section 6 below to specialize and rename the skill to `databricks-architecture-plan`.
+- **[`ideas/README.md`](./ideas/README.md)** (focused scope — `ideas/README.md` only; individual `ideas/0*.md` docs left unchanged): Update default target labels from "Genie Code workspace skill" to "Genie Code CLI skill (with Workspace fallback)" so planned plugins follow the new direction.
+
+---
+
+## 6. Evolve `skills/genie-deep-research` -> `skills/databricks-architecture-plan`
+
+**Planned Files:** Rename [`skills/genie-deep-research/`](./skills/genie-deep-research/) to `skills/databricks-architecture-plan/` (`SKILL.md`, `references/research-surfaces.md`, `references/architecture-planning-playbook.md`, `scripts/ref_arch_lookup.py`, `agents/openai.yaml`), and update [`README.md`](./README.md).
+
+Currently `genie-deep-research` is mostly a generic multi-track research harness with Databricks surface wiring. Refocus and rename it to **`databricks-architecture-plan`** so it acts as a specialized, strictly read-only **Databricks project & architecture planning research skill** that triangulates official industry blueprints and platform maturity against the user's live workspace/Unity Catalog estate and local repository.
+
+- **Primary source — Databricks Reference Architecture Explorer (`databricks-industry-solutions.github.io/databricks-reference-architecture/app/`):**
+  - The static site serves machine-readable JSON/YAML directly alongside `app/index.html` (no browser required):
+    - `architectures/manifest.json` — index of all 70 industry boards (`id`, `label`, `built`).
+    - `architectures/<id>.yaml` — structured blueprint (`sources` with batch/stream `data_out` volumes & intervals, `cloud_integrations`, `pipelines`, `medallion` Bronze/Silver/Gold, `consumers`, `agent_usecases` with KPIs/questions/components, `citation_index`).
+    - `resources/*.json` — `connectors.json` (Lakeflow Connect), `accelerators.json` (Solution Accelerators), `stages.json` (GA/Preview/Beta), `regions.json` (cloud/region availability), `platform_docs.json`, `links.json`, `references.json`.
+  - **Access priority in Genie Code CLI:** (1) upstream `arch-explorer` MCP server (`list_industries`, `search_architectures`, `get_architecture`, `list_resources`) if configured; (2) direct HTTPS lookup via bundled local script `scripts/ref_arch_lookup.py`; (3) graceful skip + gap note in **Unresolved** when outbound network is blocked (e.g., Compliance Security Profile or restricted proxy).
+  - **Access priority in Workspace Genie Code:** (1) `arch-explorer` custom MCP server if configured; (2) native workspace inspection + available doc/web tools, recording unavailable Reference Architecture lookup cleanly in **Unresolved** (never assuming a local terminal, Python runtime, or CLI).
+  - **Industry selection:** Automatically select the **closest industry match** from `manifest.json` (or up to 2 adjacent industries when a project clearly spans verticals), proceed without blocking on a confirmation prompt, and explicitly note the chosen board, interactive viewer deep link (`?industry=<id>&cloud=<aws|azure|gcp>`), and close alternatives in the report.
+- **Four parallel read-only research lanes:**
+  1. **Industry Reference Architecture & Accelerators:** Selected industry board(s), domain sources/formats, medallion layers, Lakeflow Connect connectors, Genie/AI agent use cases, and matching Databricks Solution Accelerators.
+  2. **Platform Fit, Cloud/Region & Maturity:** AWS/Azure/GCP parity, GA vs. Public Preview / Beta status (`stages.json`, `regions.json`, `https://docs.databricks.com/llms.txt`, official release notes), and security/compliance constraints.
+  3. **Live Workspace & Unity Catalog Reality:** Bounded read-only inspection (`SELECT`, `SHOW`, `DESCRIBE` with explicit `LIMIT` and time filters) via explicit `--profile <profile>` and built-in `~/.genie/skills/.system/` skills (`databricks-core`, `databricks-unity-catalog`, `databricks-data-discovery`, `databricks-metric-views`, `databricks-genie-agents`), plus Genie One MCP (`system.ai.genie_one_mcp`) or `databricks genie ask` when relevant, to map **reuse vs. net-new** across existing catalogs/tables, SQL warehouses, Metric Views, Genie Spaces, and `system.*` signals.
+  4. **Local Repo & Delivery Conventions:** Inspect working repository files (`databricks.yml` / DABs, Terraform, CI/CD, notebooks/pipelines, internal ADRs) to align the architecture with existing team deployment standards.
+- **Deterministic local helper (`scripts/ref_arch_lookup.py`):**
+  - Lightweight, read-only Python CLI (stdlib + `pyyaml`) for **Genie Code CLI** supporting `--list`, `--search <query>`, and `--industry <id> --cloud <aws|azure|gcp> [--region <region>]`.
+  - Parses ~50 KB industry YAML and ~222 KB `regions.json` deterministically and outputs a compact JSON/Markdown summary so raw payloads do not bloat agent context.
+- **Output contract & safety guardrails:**
+  - Preserve strict read-only behavior, no internal catalog/table/code leakage into public searches, untrusted-evidence handling, honest permission/CSP gap reporting, and clean terminal / headless (`genie exec`, `--json`, `--output-schema`) stdout with no unsolicited files.
+  - Report structure: **Top-line recommendation**, **Target architecture** (Mermaid diagram + interactive Reference Architecture viewer link noting adaptations), **Reuse vs. net-new matrix**, **Key Databricks design decisions & trade-offs** (ingestion, Lakeflow Spark Declarative Pipelines vs. Jobs, Serverless vs. Classic, Unity Catalog governance, AI/BI / Metric Views / Genie / Mosaic AI / Apps), **Cloud, region, maturity & compliance flags**, **Solution Accelerators & phased implementation roadmap**, **Scope searched**, and **Unresolved**.
+- **Metadata & docs updates:**
+  - Set `name: databricks-architecture-plan` and `metadata.parent: databricks-core` in `SKILL.md`, update `agents/openai.yaml` (`display_name`, `short_description`, `default_prompt`), and update [`README.md`](./README.md) (Runtime Compatibility Matrix and Agent Skills table).
 
 ---
 
 ## Execution Steps
 
-1. **Confirm open decisions** (below).
-2. **Update repo root** — update `README.md`, add `AGENTS.md`, and optionally wire `.agents/skills/` discovery.
-3. **Update `skills/genie-ontology-readiness`** — reframe `SKILL.md` and `references/` to CLI-primary / Workspace-secondary, add `agents/openai.yaml`.
-4. **Update `skills/genie-agent-optimization-loop` & normalize `skills/genie-deep-research`** — align runtime priority, terminology, headless CLI behavior, and `agents/openai.yaml` across all three skills.
-5. **Update `mcp/mcp-genie-agent-versioning`** — update docs/instructions for Genie Code CLI primary + Workspace secondary, make auth/tool error text runtime-agnostic, and (if approved) implement + test local `stdio` transport mode.
-6. **Align `ideas/README.md`** (if in scope).
-7. **Verify** — run `pytest`, `ruff`, and `pyright` in `mcp/mcp-genie-agent-versioning`, verify all internal Markdown links and YAML frontmatter across `skills/`, and review `git diff`.
+- [ ] 1. **Confirm open decisions** (below).
+- [x] 2. **Update repo root** — update `README.md`, add `AGENTS.md` (`.agents/skills/` symlinks intentionally skipped).
+- [x] 3. **Update `skills/genie-ontology-readiness`** — reframe `SKILL.md` and `references/` to CLI-primary / Workspace-secondary, add `agents/openai.yaml`.
+- [x] 4. **Update `skills/genie-agent-optimization-loop` & normalize `skills/genie-deep-research`** — align runtime priority, terminology, headless CLI behavior, and `agents/openai.yaml` across all three skills.
+- [ ] 5. **Update `mcp/mcp-genie-agent-versioning`** — update docs/instructions for Genie Code CLI primary + Workspace secondary, make auth/tool error text runtime-agnostic, and (if approved) implement + test local `stdio` transport mode.
+- [x] 6. **Align `ideas/README.md`** (focused scope: `ideas/README.md` only).
+- [ ] 7. **Evolve `skills/genie-deep-research` -> `skills/databricks-architecture-plan`** — rename directory, author specialized `SKILL.md`, `references/architecture-planning-playbook.md`, updated `references/research-surfaces.md`, deterministic `scripts/ref_arch_lookup.py` (with local tests), `agents/openai.yaml`, and update `README.md`.
+- [ ] 8. **Verify** — run `pytest`, `ruff`, and `pyright` in `mcp/mcp-genie-agent-versioning`, verify `scripts/ref_arch_lookup.py` tests, validate all internal Markdown links and YAML frontmatter across `skills/`, and review `git diff`.
 
 ---
 
 ## Open Decisions Before Implementing
 
 1. **`mcp-genie-agent-versioning` transport:** Update docs/instructions only (connecting Genie Code CLI to the deployed Databricks App), or also add a **local `stdio` mode** so CLI users can run it locally with their Databricks CLI profile without deploying an App?
-2. **In-repo skill discovery:** Add symlinks under `.agents/skills/` (so cloning the repo auto-exposes the skills to Genie Code CLI), or keep skills strictly under `skills/` with install instructions?
-3. **`ideas/` folder:** Update `ideas/README.md` (and individual idea docs) to reflect CLI-primary, or leave `ideas/` untouched for now?
+2. **[Resolved] In-repo skill discovery:** Kept skills canonically under [`skills/`](./skills/) with copy/symlink install instructions in [`README.md`](./README.md); no `.agents/skills/` symlinks in this repository.
+3. **[Resolved] `ideas/` folder:** Updated [`ideas/README.md`](./ideas/README.md) only to reflect Genie Code CLI primary / Workspace Genie Code secondary; individual `ideas/0*.md` docs left untouched for now.
+4. **[Resolved] `databricks-architecture-plan` specialization:** Rename and specialize `skills/genie-deep-research/` into `skills/databricks-architecture-plan/` focused on Databricks project & architecture planning (Option A), bundle a deterministic `scripts/ref_arch_lookup.py` helper for **Genie Code CLI** (with MCP / **Workspace Genie Code** fallback), and automatically select the closest industry match from the 70 Reference Architecture boards.
