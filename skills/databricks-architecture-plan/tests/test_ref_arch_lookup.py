@@ -771,6 +771,228 @@ class TestRefArchLookup(unittest.TestCase):
             "Public Preview",
         )
 
+    def test_current_reference_architecture_schemas(self) -> None:
+        manifest = [
+            {"id": "retail", "label": "Retail", "built": True},
+            {"id": "transport_shipping", "label": "Transport & Logistics", "built": True},
+        ]
+        (self.fixture_dir / "architectures" / "manifest.json").write_text(
+            json.dumps(manifest), encoding="utf-8"
+        )
+        (self.fixture_dir / "architectures" / "retail.yaml").write_text(
+            """\
+name: Retail
+description: Inventory, merchandising, and omnichannel retail planning.
+sources:
+  - name: Salesforce Commerce
+    category: E-Commerce Platform
+    connector: salesforce
+    core: true
+cloud_integrations:
+  - name: Third Party
+    tiles:
+      - name: Weather & Local Events
+        category: External Signals
+        summary: Forecast signals for store-level demand models.
+pipelines:
+  - name: Technical
+    tiles:
+      - name: Data Engineers
+        summary: Build governed inventory pipelines.
+        uses:
+          - [Lakeflow Connect, Managed ingestion]
+          - [AI/BI, Governed inventory reporting]
+consumers:
+  - name: Applications
+    tiles:
+      - name: Demand Planning Hub
+        category: Databricks Apps
+agent_usecases:
+  - name: Genie Agents
+    tiles:
+      - name: Inventory Agent
+        summary: Answer inventory and stockout questions.
+        questions:
+          - Which stores will stock out next week?
+  - name: Business Use Cases
+    tiles:
+      - name: Demand Forecasting
+        problem: Store-level forecasts do not react to current inventory signals.
+        components: [Model Serving, Unity Catalog]
+medallion:
+  Bronze: Raw commerce and inventory events.
+  Silver: Conformed products and stores.
+  Gold: Forecast and in-stock metrics.
+""",
+            encoding="utf-8",
+        )
+        (self.fixture_dir / "architectures" / "transport_shipping.yaml").write_text(
+            "name: Transport & Logistics\ndescription: Fleet routing and port operations.\n",
+            encoding="utf-8",
+        )
+        (self.fixture_dir / "resources" / "aliases.json").write_text(
+            json.dumps({"Demand Sensing": "Demand Forecasting"}), encoding="utf-8"
+        )
+        (self.fixture_dir / "resources" / "connectors.json").write_text(
+            json.dumps(
+                {
+                    "salesforce": {
+                        "n": "Salesforce",
+                        "slug": "salesforce-concepts",
+                        "reSrc": "salesforce(?!.*marketing)",
+                        "reFlags": "i",
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        (self.fixture_dir / "resources" / "accelerators.json").write_text(
+            json.dumps(
+                {
+                    "Demand Forecasting": {
+                        "n": "Fine-Grained Demand Forecasting",
+                        "u": "https://github.com/databricks-industry-solutions/fine-grained-demand-forecasting",
+                        "note": "Forecast demand at SKU-store grain.",
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
+        (self.fixture_dir / "resources" / "stages.json").write_text(
+            json.dumps(
+                {
+                    "generated": "2026-11-19",
+                    "source": "https://docs.databricks.com/aws/en/release-notes/release-types",
+                    "products": {
+                        "Lakeflow Connect": {"aws": "GA", "azure": "GA", "gcp": "GA"},
+                        "AI/BI": {"aws": "GA", "azure": "GA", "gcp": "GA"},
+                        "Model Serving": {
+                            "aws": "Public Preview",
+                            "azure": "GA",
+                            "gcp": "GA",
+                        },
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        (self.fixture_dir / "resources" / "regions.json").write_text(
+            json.dumps(
+                {
+                    "generated": "2026-11-19",
+                    "clouds": {
+                        "aws": {
+                            "regions": [
+                                {"code": "us-west-2", "loc": "US West (Oregon)"},
+                                {"code": "us-east-1", "loc": "US East (N. Virginia)"},
+                            ],
+                            "features": {
+                                "AI/BI": {"us-west-2": True, "us-east-1": True},
+                                "Model Serving": {"us-west-2": False, "us-east-1": True},
+                            },
+                        }
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        (self.fixture_dir / "resources" / "links.json").write_text(
+            json.dumps(
+                {
+                    "Lakeflow Connect": {"doc": "ingestion/lakeflow-connect/"},
+                    "AI/BI": {"doc": "ai-bi/"},
+                    "Model Serving": {"doc": "machine-learning/model-serving/"},
+                }
+            ),
+            encoding="utf-8",
+        )
+        (self.fixture_dir / "resources" / "platform_docs.json").write_text(
+            json.dumps(
+                {
+                    "apps": [
+                        {
+                            "n": "Databricks Apps",
+                            "p": "dev-tools/databricks-apps/",
+                        }
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        search_code, search_out = ral.run_cli(
+            ["--search", "demand sensing", "--local-dir", str(self.fixture_dir)]
+        )
+        self.assertEqual(search_code, 0)
+        self.assertEqual(json.loads(search_out)["best_match"]["id"], "retail")
+
+        workload_code, workload_out = ral.run_cli(
+            ["--search", "inventory forecasting", "--local-dir", str(self.fixture_dir)]
+        )
+        self.assertEqual(workload_code, 0)
+        self.assertEqual(json.loads(workload_out)["best_match"]["id"], "retail")
+
+        code, out = ral.run_cli(
+            [
+                "--industry",
+                "retail",
+                "--cloud",
+                "aws",
+                "--region",
+                "us-west-2",
+                "--local-dir",
+                str(self.fixture_dir),
+            ]
+        )
+        self.assertEqual(code, 0)
+        board = json.loads(out)["industries"][0]
+
+        self.assertEqual(
+            board["sources"]["matched_connectors"][0]["name"],
+            "Salesforce",
+        )
+        self.assertEqual(
+            [item["name"] for item in board["cloud_integrations"]["items"]],
+            ["Weather & Local Events"],
+        )
+        self.assertIn("Lakeflow Connect", board["pipelines"][0]["components"])
+        self.assertEqual(
+            {usecase["name"] for usecase in board["agent_usecases"]},
+            {"Inventory Agent", "Demand Forecasting"},
+        )
+        inventory_agent = next(
+            usecase
+            for usecase in board["agent_usecases"]
+            if usecase["name"] == "Inventory Agent"
+        )
+        self.assertEqual(len(inventory_agent["sample_questions"]), 1)
+        self.assertEqual(
+            board["accelerators"][0]["name"],
+            "Fine-Grained Demand Forecasting",
+        )
+
+        stages = board["maturity_and_region"]["stages"]
+        self.assertEqual(
+            stages["non_ga_flags"],
+            [{"feature": "Model Serving", "stage": "Public Preview"}],
+        )
+        self.assertNotIn("2026-11-19", stages["stage_counts"])
+
+        region = board["maturity_and_region"]["region"]
+        self.assertTrue(region["matched"])
+        self.assertEqual(region["matched_region"], "us-west-2")
+        self.assertIn("Model Serving", region["unavailable_features"])
+
+        docs = {doc["component"]: doc for doc in board["implementation_docs"]}
+        self.assertEqual(
+            docs["Lakeflow Connect"]["url"],
+            "https://docs.databricks.com/aws/en/ingestion/lakeflow-connect/",
+        )
+        self.assertEqual(
+            docs["Databricks Apps"]["url"],
+            "https://docs.databricks.com/aws/en/dev-tools/databricks-apps/",
+        )
+
     def test_fallback_yaml_parser_when_pyyaml_absent(self) -> None:
         with mock.patch.object(ral, "yaml", None):
             code, out = ral.run_cli(

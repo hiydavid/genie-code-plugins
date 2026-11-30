@@ -2,7 +2,7 @@
 name: databricks-architecture-plan
 description: "Run strictly read-only Databricks architecture planning that triangulates official Reference Architecture boards, Databricks-authored skills, official Databricks docs, live Unity Catalog/workspace assets, and local repo conventions into an evidence-backed plan with skill handoffs. Use for designing Databricks workloads, comparing platform patterns, or reuse-vs-net-new planning. Not for Genie Ontology audits (genie-ontology-readiness), Genie tuning loops (genie-agent-optimization-loop or databricks-genie-agents), simple lookups, or mutating resources."
 metadata:
-  version: "0.2.1"
+  version: "0.2.2"
   parent: databricks-core
 ---
 

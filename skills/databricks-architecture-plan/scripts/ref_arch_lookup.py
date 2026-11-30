@@ -9,12 +9,13 @@ Markdown summaries to stdout without writing any files.
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass
 import difflib
 import json
-from pathlib import Path
 import re
 import sys
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlparse
@@ -715,7 +716,11 @@ def normalize_manifest(raw: Any) -> list[dict[str, Any]]:
     return items
 
 
-def normalize_aliases(raw: Any, known_ids: set[str]) -> dict[str, list[str]]:
+def normalize_aliases(
+    raw: Any,
+    known_ids: set[str],
+    industry_corpora: dict[str, str] | None = None,
+) -> dict[str, list[str]]:
     """Normalize resources/aliases.json into {industry_id: [alias, ...]}."""
     result: dict[str, list[str]] = {}
     if raw is None:
@@ -752,6 +757,12 @@ def normalize_aliases(raw: Any, known_ids: set[str]) -> dict[str, list[str]]:
                 if matched_targets:
                     for target in matched_targets:
                         add(target, [key])
+                elif industry_corpora and isinstance(val, str):
+                    canonical = normalize_text(val)
+                    if canonical:
+                        for industry_id, corpus in industry_corpora.items():
+                            if f" {canonical} " in corpus:
+                                add(industry_id, [key])
                 elif isinstance(val, list) and all(isinstance(x, str) for x in val):
                     # Unknown id key with list of aliases; store anyway in case manifest is partial
                     add(key, val)
@@ -766,6 +777,68 @@ def normalize_aliases(raw: Any, known_ids: set[str]) -> dict[str, list[str]]:
                     terms.extend(as_str_list(entry.get(field)))
                 add(ind_id.strip(), terms)
     return result
+
+
+def _collect_search_text(raw: Any) -> str:
+    chunks: list[str] = []
+    ignored_keys = {"url", "urls", "link", "links", "citation_index", "citations"}
+
+    def walk(value: Any, key: str | None = None) -> None:
+        if key and key.lower() in ignored_keys:
+            return
+        if isinstance(value, str):
+            chunks.append(value)
+        elif isinstance(value, list):
+            for item in value:
+                walk(item)
+        elif isinstance(value, dict):
+            for child_key, child_value in value.items():
+                walk(child_value, str(child_key))
+
+    walk(raw)
+    normalized = normalize_text(" ".join(chunks))
+    return f" {normalized} " if normalized else ""
+
+
+def enrich_manifest_search_text(
+    reader: AssetReader,
+    manifest_items: list[dict[str, Any]],
+) -> dict[str, str]:
+    """Add board content to manifest search text without exposing raw board payloads."""
+
+    def load_board(item: dict[str, Any]) -> tuple[str, str]:
+        industry_id = str(item.get("id") or "")
+        try:
+            validate_industry_id(industry_id)
+            board = reader.read_yaml(f"architectures/{industry_id}.yaml", required=False)
+        except RefArchLookupError:
+            return industry_id, ""
+        return industry_id, _collect_search_text(board)
+
+    loaded: dict[str, str] = {}
+    if reader.origin == "remote":
+        with ThreadPoolExecutor(max_workers=8) as executor:
+            futures = {
+                executor.submit(load_board, item): item
+                for item in manifest_items
+                if item.get("built", True)
+            }
+            for future in as_completed(futures):
+                industry_id, corpus = future.result()
+                loaded[industry_id] = corpus
+    else:
+        for item in manifest_items:
+            if item.get("built", True):
+                industry_id, corpus = load_board(item)
+                loaded[industry_id] = corpus
+
+    for item in manifest_items:
+        corpus = loaded.get(item["id"], "")
+        if corpus:
+            item["_extra_text"] = " ".join(
+                part for part in (item.get("_extra_text", ""), corpus) if part
+            )
+    return loaded
 
 
 def score_industry_match(
@@ -918,7 +991,13 @@ def _normalize_connectors(raw: Any) -> list[dict[str, Any]]:
 
     def make_rec(cid: str, obj: Any) -> dict[str, Any]:
         if isinstance(obj, dict):
-            name = str(obj.get("name") or obj.get("label") or obj.get("title") or cid).strip()
+            name = str(
+                obj.get("name")
+                or obj.get("label")
+                or obj.get("title")
+                or obj.get("n")
+                or cid
+            ).strip()
             terms = [cid, name]
             for field in ("aliases", "keywords", "sources", "matches", "systems"):
                 terms.extend(as_str_list(obj.get(field)))
@@ -928,6 +1007,8 @@ def _normalize_connectors(raw: Any) -> list[dict[str, Any]]:
                 "type": obj.get("type") or obj.get("category") or obj.get("ingestion_type"),
                 "stage": obj.get("stage") or obj.get("status") or obj.get("maturity"),
                 "url": obj.get("url") or obj.get("doc_url") or obj.get("docs"),
+                "_regex": obj.get("reSrc"),
+                "_regex_flags": obj.get("reFlags"),
                 "_terms": [normalize_text(t) for t in terms if normalize_text(t)],
             }
         label = str(obj).strip() if obj else cid
@@ -998,7 +1079,14 @@ def _match_connectors_for_source(
             continue
         conn_terms = conn["_terms"]
         is_match = False
-        if explicit_refs and any(term in explicit_refs for term in conn_terms):
+        regex_source = conn.get("_regex")
+        if isinstance(regex_source, str) and regex_source and source_item.get("name"):
+            flags = re.IGNORECASE if "i" in str(conn.get("_regex_flags") or "") else 0
+            try:
+                is_match = re.search(regex_source, str(source_item["name"]), flags) is not None
+            except re.error:
+                is_match = False
+        if not is_match and explicit_refs and any(term in explicit_refs for term in conn_terms):
             is_match = True
         elif source_name and any(
             term == source_name
@@ -1180,6 +1268,30 @@ def _extract_cloud_integrations(raw: Any, cloud: str) -> dict[str, Any]:
     available_clouds: list[str] = []
     items: list[dict[str, Any]] = []
 
+    def add_item(entry: Any, group: str | None = None) -> None:
+        if isinstance(entry, str) and entry.strip():
+            items.append({"name": entry.strip(), **({"category": group} if group else {})})
+            return
+        if not isinstance(entry, dict):
+            return
+        nested = entry.get("tiles") or entry.get("items") or entry.get("integrations")
+        if isinstance(nested, list):
+            nested_group = str(entry.get("category") or entry.get("name") or group or "")
+            for child in nested:
+                add_item(child, nested_group or None)
+            return
+        compact = {
+            k: v
+            for k, v in {
+                "name": entry.get("name") or entry.get("service") or entry.get("label"),
+                "category": entry.get("category") or entry.get("role") or entry.get("type") or group,
+                "description": trim_text(entry.get("description") or entry.get("summary"), 180),
+            }.items()
+            if v is not None
+        }
+        if compact:
+            items.append(compact)
+
     if isinstance(raw, dict):
         cloud_keys = [k for k in VALID_CLOUDS if k in raw]
         if cloud_keys:
@@ -1187,20 +1299,7 @@ def _extract_cloud_integrations(raw: Any, cloud: str) -> dict[str, Any]:
             selected = raw.get(cloud)
             if isinstance(selected, list):
                 for entry in selected:
-                    if isinstance(entry, dict):
-                        items.append(
-                            {
-                                k: v
-                                for k, v in {
-                                    "name": entry.get("name") or entry.get("service") or entry.get("label"),
-                                    "category": entry.get("category") or entry.get("role") or entry.get("type"),
-                                    "description": trim_text(entry.get("description"), 180),
-                                }.items()
-                                if v is not None
-                            }
-                        )
-                    elif isinstance(entry, str) and entry.strip():
-                        items.append({"name": entry.strip()})
+                    add_item(entry)
             elif isinstance(selected, dict):
                 for role, svc in selected.items():
                     if isinstance(svc, dict):
@@ -1232,7 +1331,7 @@ def _extract_cloud_integrations(raw: Any, cloud: str) -> dict[str, Any]:
         seen_clouds = set()
         for entry in raw:
             if isinstance(entry, str) and entry.strip():
-                items.append({"name": entry.strip()})
+                add_item(entry)
                 continue
             if not isinstance(entry, dict):
                 continue
@@ -1283,17 +1382,7 @@ def _extract_cloud_integrations(raw: Any, cloud: str) -> dict[str, Any]:
                         }
                     )
             else:
-                items.append(
-                    {
-                        k: v
-                        for k, v in {
-                            "name": entry.get("name") or entry.get("service") or entry.get("label"),
-                            "category": entry.get("category") or entry.get("role"),
-                            "description": trim_text(entry.get("description"), 180),
-                        }.items()
-                        if v is not None
-                    }
-                )
+                add_item(entry)
         available_clouds = [c for c in VALID_CLOUDS if c in seen_clouds]
 
     return {
@@ -1315,6 +1404,12 @@ def _extract_pipelines(raw: Any) -> list[dict[str, Any]]:
             return
         if not isinstance(item, dict):
             return
+        nested = item.get("tiles") or item.get("items") or item.get("pipelines")
+        if isinstance(nested, list):
+            nested_group = str(item.get("category") or item.get("name") or group or "")
+            for child in nested:
+                add_entry(child, nested_group or None)
+            return
         name = item.get("name") or item.get("title") or item.get("label") or item.get("id")
         rec = {}
         if name:
@@ -1330,6 +1425,15 @@ def _extract_pipelines(raw: Any) -> list[dict[str, Any]]:
             if vals:
                 rec["components"] = vals
                 break
+        if "components" not in rec and isinstance(item.get("uses"), list):
+            components: list[str] = []
+            for use in item["uses"]:
+                if isinstance(use, list) and use and isinstance(use[0], str):
+                    components.append(use[0])
+                elif isinstance(use, dict):
+                    components.extend(as_str_list(use.get("name") or use.get("component")))
+            if components:
+                rec["components"] = list(dict.fromkeys(components))
         if item.get("schedule") or item.get("cadence") or item.get("latency"):
             rec["cadence"] = item.get("schedule") or item.get("cadence") or item.get("latency")
         if rec:
@@ -1472,6 +1576,11 @@ def _extract_agent_usecases(raw: Any) -> list[dict[str, Any]]:
             return
         if not isinstance(item, dict):
             return
+        nested = item.get("tiles") or item.get("items") or item.get("usecases")
+        if isinstance(nested, list):
+            for child in nested:
+                add_uc(child)
+            return
         name = (
             item.get("name")
             or item.get("title")
@@ -1487,7 +1596,8 @@ def _extract_agent_usecases(raw: Any) -> list[dict[str, Any]]:
             or item.get("business_problem")
             or item.get("challenge")
             or item.get("pain_point")
-            or item.get("description"),
+            or item.get("description")
+            or item.get("summary"),
             240,
         )
         if problem:
@@ -1527,11 +1637,13 @@ def _match_accelerators(
     industry_name: str,
     raw_accelerators: Any,
     yaml_accelerators: Any = None,
+    usecase_terms: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     matched: list[dict[str, Any]] = []
     seen_keys: set[str] = set()
     norm_ind_id = normalize_text(industry_id)
     norm_ind_name = normalize_text(industry_name)
+    normalized_usecases = {normalize_text(term) for term in (usecase_terms or []) if term}
 
     def add_acc(item: Any) -> None:
         if isinstance(item, str) and item.strip():
@@ -1542,7 +1654,14 @@ def _match_accelerators(
             return
         if not isinstance(item, dict):
             return
-        name = str(item.get("name") or item.get("title") or item.get("label") or item.get("id") or "").strip()
+        name = str(
+            item.get("name")
+            or item.get("title")
+            or item.get("label")
+            or item.get("n")
+            or item.get("id")
+            or ""
+        ).strip()
         if not name:
             return
         key = (str(item.get("url") or "") + "|" + name).lower()
@@ -1550,9 +1669,13 @@ def _match_accelerators(
             return
         seen_keys.add(key)
         rec: dict[str, Any] = {"name": name}
-        if item.get("url") or item.get("repo_url") or item.get("link"):
-            rec["url"] = item.get("url") or item.get("repo_url") or item.get("link")
-        desc = trim_text(item.get("description") or item.get("summary"), 200)
+        if item.get("url") or item.get("repo_url") or item.get("link") or item.get("u"):
+            rec["url"] = (
+                item.get("url") or item.get("repo_url") or item.get("link") or item.get("u")
+            )
+        desc = trim_text(
+            item.get("description") or item.get("summary") or item.get("note"), 200
+        )
         if desc:
             rec["description"] = desc
         tags = as_str_list(item.get("tags") or item.get("categories") or item.get("use_cases"))
@@ -1606,6 +1729,10 @@ def _match_accelerators(
                         copy_val = dict(val)
                         copy_val.setdefault("id", key)
                         add_acc(copy_val)
+                    elif isinstance(val, dict) and normalize_text(str(key)) in normalized_usecases:
+                        copy_val = dict(val)
+                        copy_val.setdefault("name", val.get("n") or key)
+                        add_acc(copy_val)
     elif isinstance(raw_accelerators, list):
         for acc in raw_accelerators:
             if isinstance(acc, dict) and item_matches_industry(acc):
@@ -1649,6 +1776,11 @@ def _extract_stages(raw_stages: Any, cloud: str, blueprint_corpus: str) -> dict[
         records.append(rec)
 
     known_stage_buckets = {"ga", "public preview", "private preview", "beta", "preview", "deprecated"}
+
+    if isinstance(raw_stages, dict):
+        products = raw_stages.get("products")
+        if isinstance(products, dict):
+            raw_stages = products
 
     if isinstance(raw_stages, dict):
         if any(str(k).lower() in known_stage_buckets for k in raw_stages) and all(
@@ -1800,7 +1932,43 @@ def _extract_region_availability(
             for feat_k in obj:
                 record_region_feature(r_code, r_code, str(feat_k), True)
 
+    handled_current_schema = False
     if isinstance(raw_regions, dict):
+        clouds = raw_regions.get("clouds")
+        if isinstance(clouds, dict) and isinstance(clouds.get(cloud), dict):
+            cloud_data = clouds[cloud]
+            region_labels: dict[str, str] = {}
+            if isinstance(cloud_data.get("regions"), list):
+                for item in cloud_data["regions"]:
+                    if not isinstance(item, dict):
+                        continue
+                    code = str(item.get("code") or item.get("region") or item.get("id") or "")
+                    if code:
+                        region_labels[code] = str(
+                            item.get("loc")
+                            or item.get("name")
+                            or item.get("label")
+                            or code
+                        )
+                        cloud_regions.setdefault(
+                            code,
+                            {"code": code, "label": region_labels[code], "features": {}},
+                        )
+            features = cloud_data.get("features")
+            if isinstance(features, dict):
+                for feature, statuses in features.items():
+                    if not isinstance(statuses, dict):
+                        continue
+                    for code, status in statuses.items():
+                        record_region_feature(
+                            str(code),
+                            region_labels.get(str(code), str(code)),
+                            str(feature),
+                            status,
+                        )
+            handled_current_schema = True
+
+    if isinstance(raw_regions, dict) and not handled_current_schema:
         if cloud in raw_regions:
             cloud_data = raw_regions[cloud]
             if isinstance(cloud_data, dict):
@@ -2026,6 +2194,9 @@ def _extract_citations(
             chosen_url = urls_map.get(cloud) or item.get("url")
             add_doc(topic, chosen_url)
 
+    for doc in _normalize_doc_links(raw_platform_docs, cloud, source="platform_docs"):
+        add_doc(doc["component"], doc["url"])
+
     # Prioritize docs relevant to blueprint components, deduplicated
     relevant_docs: list[dict[str, str]] = []
     other_docs: list[dict[str, str]] = []
@@ -2201,7 +2372,7 @@ def _resolve_cloud_doc_url(
         from_template = True
 
     if not url.startswith(("http://", "https://")):
-        return None
+        return _build_cloud_doc_url(url, cloud)
 
     parsed = urlparse(url)
     if parsed.scheme not in ("http", "https") or not parsed.netloc:
@@ -2268,7 +2439,17 @@ def _normalize_doc_links(
     if raw is None:
         return records
 
-    url_value_keys = ("url", "href", "link", "doc_url", "docs_url", "docs", "doc")
+    url_value_keys = (
+        "url",
+        "href",
+        "link",
+        "doc_url",
+        "docs_url",
+        "docs",
+        "doc",
+        "path",
+        "p",
+    )
     fallback_keys = ("default", "all", *url_value_keys)
     shared_bucket_keys = {"common", "shared", "default", "all"}
     meta_wrapper_keys = {"version", "updated", "updated_at", "schema", "description", "metadata"}
@@ -2328,6 +2509,8 @@ def _normalize_doc_links(
                         or item.get("name")
                         or item.get("title")
                         or item.get("label")
+                        or item.get("n")
+                        or item.get("t")
                         or component
                     ).strip()
                     extra_terms = [*terms]
@@ -2387,6 +2570,8 @@ def _normalize_doc_links(
             or obj.get("title")
             or obj.get("label")
             or obj.get("topic")
+            or obj.get("n")
+            or obj.get("t")
             or default_key
             or obj.get("key")
             or obj.get("id")
@@ -2467,6 +2652,8 @@ def _normalize_doc_links(
                     or item.get("name")
                     or item.get("title")
                     or item.get("topic")
+                    or item.get("n")
+                    or item.get("t")
                     or item.get("key")
                     or item.get("id")
                     or ""
@@ -2742,6 +2929,7 @@ def summarize_industry(
         name,
         accelerators_raw,
         yaml_accelerators=arch_yaml.get("accelerators"),
+        usecase_terms=[uc["name"] for uc in agent_usecases if uc.get("name")],
     )
 
     blueprint_corpus = _collect_blueprint_text_corpus(
@@ -3166,8 +3354,9 @@ def run_cli(argv: list[str] | None = None) -> tuple[int, str]:
         manifest_raw = reader.read_json("architectures/manifest.json", required=True)
         items = normalize_manifest(manifest_raw)
         known_ids = {item["id"] for item in items}
+        industry_corpora = enrich_manifest_search_text(reader, items)
         aliases_raw = reader.read_json("resources/aliases.json", required=False)
-        aliases_map = normalize_aliases(aliases_raw, known_ids)
+        aliases_map = normalize_aliases(aliases_raw, known_ids, industry_corpora)
         matches = search_industries(query, items, aliases_map, top=args.top)
         payload = {
             "ok": True,

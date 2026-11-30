@@ -88,8 +88,8 @@ flowchart LR
 #### Implementation Blueprint & Skill Handoff
 | Component / Phase | Verified Implementation Detail & Prerequisite (doc or skill citation) | Recommended Execution Skill |
 |---|---|---|
-| `<Phase 0 / DABs & UC Foundation>` | `<UC grants, DABs schema, SP/OBO auth, or Serverless prereq — cited>` | `<e.g., databricks-unity-catalog / databricks-asset-bundles>` |
-| `<Phase 1 / Ingestion & Pipelines>` | `<Connector/Zerobus CDC limit, Auto Loader or Declarative Pipeline constraint — cited>` | `<e.g., databricks-lakeflow-pipelines / databricks-core>` |
+| `<Phase 0 / DABs & UC Foundation>` | `<UC grants, DABs schema, SP/OBO auth, or Serverless prereq — cited>` | `<e.g., databricks-unity-catalog / databricks-dabs>` |
+| `<Phase 1 / Ingestion & Pipelines>` | `<Connector/Zerobus CDC limit, Auto Loader or Declarative Pipeline constraint — cited>` | `<e.g., databricks-pipelines / databricks-core>` |
 | `<Phase 2 / Semantics, Genie, AI & Apps>` | `<Metric View YAML/grant, Genie Space, Mosaic AI, or Apps OBO auth prereq — cited>` | `<e.g., databricks-metric-views / genie-ontology-readiness / databricks-genie-agents / databricks-apps>` |
 
 ## Scope searched
