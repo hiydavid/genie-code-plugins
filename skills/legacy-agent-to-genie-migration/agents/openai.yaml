@@ -1,0 +1,4 @@
+interface:
+  display_name: "Legacy Agent to Genie Migration"
+  short_description: "Safely migrate one legacy KA or SA to Genie"
+  default_prompt: "Use $legacy-agent-to-genie-migration with Databricks CLI profile <profile> to assess legacy <knowledge-assistant|supervisor-agent> <immutable-id>, select the applicable KA or SA migration mode, produce the migration card, and require separate explicit approval for creation, every configuration revision, permissions, caller cutover, and retirement."

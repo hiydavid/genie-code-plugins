@@ -4,13 +4,13 @@ Return this card directly in the terminal or chat. Omit raw configurations and s
 values. Use `None` only for a checked empty section; use `Unknown` when evidence is missing.
 
 ```markdown
-# KASA to Genie Migration Card
+# Legacy Agent to Genie Migration Card
 
 **Assessed:** <timestamp and runtime>
 **Workspace/profile:** <workspace and explicit profile, or Workspace Genie Code>
 **Legacy:** <type, display name, immutable ID, stable saved revision or configuration hash>
 **Inventory observed:** <timestamp; permissions, endpoint/callers, dependencies, and unavailable evidence>
-**Strategy:** Native KA migration | Controlled rebuild
+**Strategy:** Native KA migration | KA controlled rebuild | SA topology rebuild
 **Target:** <title, immutable ID if created, workspace path, complete envelope hash and serialized-space hash>
 **Phase:** Planned | Build blocked | Created | Validation blocked | Validated | Partially cut over | Cut over | Retired
 **Verdict:** Ready to build | Ready with conditions | Not representable by one replacement root | Ready to cut over | Cutover incomplete | Complete

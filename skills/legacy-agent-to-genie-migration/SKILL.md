@@ -1,12 +1,12 @@
 ---
-name: kasa-to-genie-migration
-description: "Assess and migrate one legacy Databricks Knowledge Assistant or Supervisor Agent to one replacement Genie Agent root through an approval-gated native migration or controlled rebuild, parity validation, and cutover. Use for KA-to-Genie or SA-to-Genie migration planning and execution, including existing Genie Agent sub-agents. Not for batch migrations, Agent Bricks implementations, or general Genie Agent tuning."
+name: legacy-agent-to-genie-migration
+description: "Assess and migrate one legacy Databricks Knowledge Assistant or Supervisor Agent to one replacement Genie Agent root through an approval-gated native migration or controlled rebuild, parity validation, and cutover. Use for KA-to-Genie or SA-to-Genie migration planning and execution, including existing Genie Agent sub-agents. Not for batch migrations, new Agent Bricks implementations, or general Genie Agent tuning."
 metadata:
   version: "0.1.0"
   parent: databricks-genie-agents
 ---
 
-# KASA to Genie Migration
+# Legacy Agent to Genie Migration
 
 Replace one legacy Knowledge Assistant (KA) or Supervisor Agent (SA) with one replacement
 Genie Agent root without silently dropping behavior. The root may attach existing Genie
@@ -31,7 +31,7 @@ record any unresolved conflict as an unknown. Do not duplicate those procedures 
   routines for stable configuration projection, canonical JSON, SHA-256 hashing, and
   structural comparison. Keep temporary payloads outside the repository and print the
   final migration card to the terminal.
-- **Secondary — `Workspace Genie Code`:** Use native workspace tools, the KA/SA and
+- **Secondary — `Workspace Genie Code`:** Use native workspace tools, the legacy Agent and
   Genie Agent editors, Catalog Explorer, and the invoking user's permissions. Never
   assume a local terminal, local filesystem, local Python runtime, or `databricks` CLI
   exists. Use a saved configuration revision or a workspace-native canonical export when
@@ -73,38 +73,43 @@ may inspect nested tools and dependencies and attach existing Genie Agents as su
 but it must not batch-create or silently update dependent Agents. If the user supplies only
 a title, resolve candidate IDs read-only and ask them to choose when more than one matches.
 
+## Select the migration mode
+
+Read [migration-protocol.md](references/migration-protocol.md) for the shared lifecycle,
+approval gates, validation contract, and rollback requirements. Then load exactly one
+primary mode guide:
+
+- For `knowledge_assistant`, read [ka-migration.md](references/ka-migration.md).
+- For `supervisor_agent`, read [sa-migration.md](references/sa-migration.md). Read the KA
+  guide additionally only when the SA contains a linked KA whose sources must be mapped.
+
+If the legacy type is unknown, resolve it read-only before loading a mode guide. Do not
+load both modes merely because both are available.
+
 ## Migration workflow
 
-Read [migration-protocol.md](references/migration-protocol.md) before beginning. Read
-[capability-map.md](references/capability-map.md) while classifying sources and tools.
-
-1. **Inspect:** Export the complete saved legacy configuration, sources, tools, examples,
-   permissions, endpoint metadata, and accessible dependency metadata. Record what was
-   inspected and what could not be inspected.
+1. **Inspect:** Export the complete saved legacy configuration and the mode-specific
+   sources or tools, examples, permissions, endpoint metadata, and accessible dependency
+   metadata. Record what was inspected and what could not be inspected.
 2. **Classify:** Mark target behavior `direct`, `conditional`, or `gap`, and mark
-   non-target audit artifacts `external-retention`, using current official documentation,
-   API schemas, installed Databricks skills, and live feature availability.
-3. **Design:** For an eligible KA, compare the supported native migration with a controlled
-   rebuild and recommend the least risky option; do not bypass the native path without a
-   recorded reason. For an SA, decide whether to preserve domain boundaries with existing
-   Genie Agent sub-agents or merge only genuinely coherent sources. Produce the root
-   design, permission and caller matrix, validation corpus, blockers, and rollback path.
-   Do not create or migrate the Agent yet.
-4. **Approve build:** Show the exact creation scope: target identity/path, warehouse,
-   tables or Metric Views, volumes, MCP connections, instructions, and any source
-   preparation. Ask for approval to create only that replacement.
+   non-target audit artifacts `external-retention`, using the selected mode guide, current
+   official documentation, API schemas, installed Databricks skills, and live feature
+   availability.
+3. **Design:** Follow the selected mode guide to choose the migration strategy and produce
+   the root design, permission and caller matrix, validation corpus, blockers, and rollback
+   path. Do not create or migrate the Agent yet.
+4. **Approve build:** Show the exact creation scope required by the shared protocol and
+   selected mode guide. Ask for approval to create only that replacement.
 5. **Build:** Re-check the legacy stable projection or revision. Run the approved native
    KA migration or create one new Genie Agent root. For a controlled rebuild, canonicalize
-   and hash the complete creation envelope: title, description, warehouse, parent path,
-   and parsed `serialized_space`. Read the target back and verify every envelope field.
-   Never overwrite an existing target or update another Agent under this approval.
+   and hash the complete creation envelope and verify the complete read-back.
 6. **Validate:** Wait for required indexing, then exercise the fixed validation corpus in
    Agent mode. Compare expected facts, SQL/data results where relevant, citations,
-   routing/tool use, and answer quality across each in-scope persona. The legacy resource
-   stays available throughout validation.
+   routing/tool use, and answer quality across each in-scope persona. Keep the legacy
+   resource available throughout validation.
 7. **Revise if needed:** A validation failure does not authorize a target edit. Show the
    exact diff, new complete envelope hash, affected cases, and rollback; obtain fresh
-   approval for that revision, apply it, read it back, and rerun affected and regression
+   approval for that revision, apply it, verify read-back, and rerun affected and regression
    cases.
 8. **Cut over:** Gate permission grants, known-caller repointing, and legacy retirement as
    three separate approvals. Verify each approved action before continuing. Keep the
@@ -115,13 +120,8 @@ Read [migration-protocol.md](references/migration-protocol.md) before beginning.
 ## Decision rules
 
 - Prefer a direct mapping that preserves behavior over redesigning the user's domain.
-- An eligible KA should normally use the current supported native migration, especially in
-  `Workspace Genie Code`, unless target placement, deterministic configuration control,
-  unsupported sources, or another recorded requirement makes a controlled rebuild safer.
-- An SA can migrate when its required behavior fits one replacement root, including a
-  supported existing-sub-agent topology. Verify sub-agent preview availability, current
-  source and nesting limits, Agent-mode-only behavior, permissions, cycles, and caller
-  compatibility. Do not flatten independent domains merely to avoid sub-agents.
+- Apply the selected mode guide's strategy, eligibility, topology, source, tool, and limit
+  rules; do not substitute the other mode's migration path.
 - Do not create Agent Bricks code, wrapper services, dependent replacement Agents, or a
   partial target that omits required tools under this skill's root-creation approval.
 - Treat conditional mappings as blocked until their stated prerequisites and validation
@@ -135,9 +135,8 @@ Read [migration-protocol.md](references/migration-protocol.md) before beginning.
 - Preserve one source of truth. Do not duplicate governed Metric View logic in text or
   SQL snippets, and do not copy a whole KA instruction set into global Agent instructions
   when volume descriptions or structured Genie context own the behavior.
-- When the whole-volume indexing model would expose unrelated documents, stop. A dedicated
-  managed volume may be proposed, but copying documents requires separately approved
-  source preparation.
+- Source preparation, including copying documents or registering an MCP service, requires
+  its own named approval before replacement creation.
 
 ## Stop conditions
 
@@ -157,4 +156,3 @@ the approval or evidence needed; never turn a blocked migration into a passing r
 Print the migration card directly in `Genie Code CLI` or chat in `Workspace Genie Code`.
 In headless runs (`genie exec`, `--json`, or `--output-schema`), emit only the requested
 structured result on stdout. Do not create unsolicited reports, payloads, or log files.
-

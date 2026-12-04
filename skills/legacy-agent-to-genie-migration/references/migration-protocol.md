@@ -1,10 +1,10 @@
-# KASA Migration Protocol
+# Legacy Agent Migration Protocol
 
-Use this protocol for one legacy Knowledge Assistant (KA) or Supervisor Agent (SA). The
-replacement is one Genie Agent root with supported existing sub-agents when appropriate.
-The protocol separates inspection, construction,
-validation, and cutover so creation approval cannot silently expand into destructive
-retirement.
+Use this shared protocol for one legacy Knowledge Assistant (KA) or Supervisor Agent (SA).
+The replacement is one Genie Agent root with supported existing sub-agents when appropriate.
+The protocol separates inspection, construction, validation, and cutover so creation
+approval cannot silently expand into destructive retirement. Apply the selected mode guide
+for legacy-type-specific inspection, mapping, construction, and validation requirements.
 
 ## Phase 1: Establish the migration contract
 
@@ -16,9 +16,8 @@ Record:
 - Required capabilities, users, permission personas, and acceptance questions
 - Known human, API, app, job, notebook, and workflow callers
 - Target title, workspace path, warehouse, owner, and expected operating mode
-- Target strategy: native KA migration or controlled rebuild
-- For an SA, whether existing Genie Agents can remain separate as sub-agents and whether
-  every known caller can use Agent mode
+- Target strategy from the selected mode guide
+- Intended target topology, including existing sub-agents when applicable
 - Whether source preparation is allowed; default is no
 
 Caller discovery is best effort. Inspect accessible endpoint metadata, permissions, audit
@@ -40,31 +39,19 @@ For either legacy type, capture only the metadata needed for migration:
 - identity, description, instructions, status, endpoint, and owner
 - permissions and intended personas
 - examples and their evaluation guidance
-- source/tool identities, descriptions, and configurations
+- source or tool identities, descriptions, and configurations required by the mode guide
 - accessible dependency status and grants
 - known callers and current request/response contract
 
-For a KA, inspect every knowledge source and distinguish:
-
-- managed Unity Catalog volume or volume directory
-- Vector Search index
-- Unity Catalog table with a file column
-- unavailable, empty, or inaccessible source
-
-For an SA, inspect every tool recursively enough to classify it, but do not mutate or
-query sensitive content. Capture tool type, immutable target, routing description,
-required permission, and whether it is essential. Inspect linked KAs and Genie spaces as
-dependencies; do not migrate them as separate resources under this workflow.
-
 Create a stable legacy configuration projection rather than hashing the raw API response:
 
-- include user-authored name/description/instructions, source or tool type and immutable
-  target, source/tool descriptions, examples/guidelines, and other saved behavior
+- include user-authored name, description, instructions, source or tool type and immutable
+  target, source or tool descriptions, examples or guidelines, and other saved behavior
 - exclude runtime state, timestamps, creator, provisioning IDs, endpoint health,
   experiment IDs, knowledge-cutoff timestamps, and other server-generated output
 - sort unordered collections by immutable ID or normalized semantic key while preserving
   order only where order changes behavior
-- record permissions, endpoint/caller state, and dependency health in a separately
+- record permissions, endpoint or caller state, and dependency health in a separately
   timestamped inventory; do not put volatile inventory into the configuration hash
 
 In `Genie Code CLI`, serialize the projection with sorted JSON keys and compact separators
@@ -77,8 +64,8 @@ record drift verification as unknown and stop before mutation.
 
 ## Phase 3: Build the plan
 
-Use [capability-map.md](capability-map.md) and current official Databricks guidance to
-classify every capability:
+Use the selected mode guide and current official Databricks guidance to classify every
+capability:
 
 - `direct`: target behavior has a supported replacement-root representation
 - `conditional`: a supported representation exists only after named prerequisites,
@@ -92,8 +79,7 @@ The plan must include:
 1. Legacy inventory and evidence scope
 2. Per-capability classification and rationale
 3. Target sources, structured context, and minimal global instructions
-4. Current limit checks for source counts, payload size, MCP connections, and document
-   indexing
+4. Current mode-specific source, topology, payload, and availability checks
 5. Permission matrix by persona
 6. Fixed validation corpus and acceptance criteria
 7. Known-caller cutover matrix
@@ -104,48 +90,6 @@ Do not proceed if required behavior is a `gap`. Optional behavior may be exclude
 the user explicitly accepts that scope reduction before target creation. An
 `external-retention` item does not block creation, but it remains a retirement blocker
 until verified or explicitly waived.
-
-### KA target design
-
-- Check the current native KA migration eligibility and document what it migrates, omits,
-  chooses automatically, and does to the legacy editing state. Recommend it when its
-  placement and generated target meet the contract; otherwise state why the controlled
-  rebuild is preferable.
-- Map eligible managed volumes to `data_sources.volumes`.
-- Turn source-specific purpose and routing into volume descriptions.
-- Synthesize at most one short global instruction for behavior that cannot be represented
-  in structured source context.
-- Preserve name and description when useful, but make the target identity unambiguous.
-- Do not copy legacy examples into target context by default.
-
-When a KA source points to a directory, Genie Agent indexing covers the entire volume.
-Verify that unrelated or sensitive documents would not enter scope. Otherwise block and
-propose separately approved preparation of a dedicated managed volume.
-
-### SA target design
-
-Start from the legacy domain boundaries. Use existing Genie Agents as sub-agents when their
-independent configuration, ownership, permissions, or validation boundary should remain.
-Merge only capabilities that form one coherent root domain and remain within current
-limits:
-
-- attach eligible existing Genie Agents as sub-agents after verifying current preview,
-  Agent-mode-only behavior, source/nesting/run limits, cycle rules, permissions, and caller
-  compatibility
-- merge eligible Genie sources only when flattening does not duplicate tables, Metric
-  Views, governed logic, or domain instructions
-- map linked KAs through their eligible managed volumes
-- map direct volume tools to volume sources
-- map supported MCP capabilities only after verifying the current Genie Agent and Unity
-  Gateway contract
-- translate routing descriptions into source descriptions and minimal global behavior
-
-Do not simulate unsupported tool calls with prose. A nested supervisor is conditional when
-each required child already has, or is separately migrated to, an eligible Genie Agent and
-the resulting topology passes current checks. Creating or changing those child Agents is
-not authorized by the root creation gate. Apps, serving endpoints, dashboards, arbitrary
-code agents, or other non-equivalent tools are blockers unless current Genie Agent or MCP
-capabilities provide a verified representation within the approved scope.
 
 ## Mutation gates
 
@@ -163,17 +107,15 @@ the migration blocked.
 
 Before asking, show:
 
-- chosen strategy: native KA migration or controlled rebuild, with the rejected option and
-  reason
+- selected mode and strategy, with rejected alternatives and reasons when applicable
 - new Agent title and workspace path
 - warehouse
 - exact source identifiers and volume paths
 - existing sub-agents and their guidance, if any
 - MCP connections, if any
 - summarized structured context and global instruction
+- the selected mode guide's strategy-specific approval evidence
 - for a controlled rebuild, the canonical complete creation-envelope hash
-- for a native migration, the stable legacy revision/hash, documented migration omissions,
-  automatically chosen fields, and expected post-migration verification
 - expected indexing and validation work
 
 Approval performs only the named native migration or creates only one new root Agent.
@@ -187,11 +129,9 @@ and hash that envelope before approval. After creation, read back every top-leve
 the full parsed configuration, recreate the envelope, and verify that it matches the
 approved hash. Record the immutable target ID, envelope hash, and `serialized_space` hash.
 
-For a native KA migration, acknowledge that target placement or warehouse selection may be
-chosen by the product. After migration, read back the resulting top-level metadata and
-full parsed configuration, hash the observed envelope, and compare every expected migrated
-behavior and documented omission. A mismatch or unavailable read-back blocks cutover; it
-does not authorize a corrective edit.
+Follow the selected mode guide for any native-migration or topology-specific construction
+and read-back checks. A mismatch or unavailable read-back blocks cutover; it does not
+authorize a corrective edit.
 
 ### Gate B2: Replacement configuration revision
 
@@ -205,14 +145,14 @@ sub-agent or creating another Agent requires its own separately scoped workflow.
 ### Gate C: Permission grants
 
 Permissions are not inherited. Show the exact principals, target privileges, underlying
-table/Metric View/volume/MCP permissions, warehouse permissions, and expected run-as-user
-behavior. Apply only approved grants, then validate with every materially different
-persona. Never broaden grants merely to make a test pass.
+table, Metric View, volume, or MCP permissions, warehouse permissions, and expected
+run-as-user behavior. Apply only approved grants, then validate with every materially
+different persona. Never broaden grants merely to make a test pass.
 
 ### Gate D: Caller cutover
 
-Show each known caller, old endpoint/resource, new Agent API or MCP contract, credential
-mode, response/streaming difference, owner, verification, and rollback action. Approval
+Show each known caller, old endpoint or resource, new Agent API or MCP contract, credential
+mode, response or streaming difference, owner, verification, and rollback action. Approval
 applies only to the named callers. Update and verify them one by one; stop on a failed
 caller rather than continuing the batch.
 
@@ -250,17 +190,11 @@ For every case, record:
 - outcome: `pass`, `fail`, `blocked`, or `needs_human_review`
 - evidence and reviewer
 
-Use Agent mode for document or combined data-and-document questions. Wait for indexing by
-following the current `databricks-genie-agents` procedure; one successful document probe
-does not prove every file is indexed. Do not treat infrastructure failures, absent grants,
-or missing citations as passes. Validate every sub-agent routing or synthesis case in Agent
-mode because Chat mode does not exercise sub-agents; a Chat-mode caller is incompatible
-unless the approved design removes that dependency or the caller is migrated to Agent
-mode.
-
-Validation succeeds only when every required case passes or receives explicit human
-acceptance with the limitation recorded. A fluent answer is not sufficient: check the
-expected facts, authoritative source, citations, data result, and requested behavior.
+Use Agent mode whenever the selected mode guide requires it. Do not treat infrastructure
+failures, absent grants, unavailable citations, or untested routes as passes. Validation
+succeeds only when every required case passes or receives explicit human acceptance with
+the limitation recorded. A fluent answer is not sufficient: check the expected facts,
+authoritative source, citations, data result, and requested behavior.
 
 ## Concurrency and rollback
 
@@ -282,4 +216,3 @@ expected facts, authoritative source, citations, data result, and requested beha
 Print the [migration card](migration-card.md) directly. In a headless run, emit only the
 requested JSON or output-schema object. Keep raw configurations, document text, large SQL
 results, and secrets out of stdout.
-
