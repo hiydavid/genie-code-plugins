@@ -5,35 +5,13 @@ an estate-wide catalog project. Prefer current, authoritative artifacts over pro
 
 ## Runtime and routing
 
-Detect the runtime before planning evidence collection:
-
-- **Primary — Genie Code CLI (and compatible CLI runtimes such as Claude Code or
-  Cursor).** Load `databricks-core` first from the pre-installed
-  `~/.genie/skills/.system/` skills (or installed CLI skills) for CLI availability,
-  auth, explicit `--profile` selection, and SQL warehouse discovery, then route each
-  surface to its owning system skill (`databricks-data-discovery`,
-  `databricks-unity-catalog`, `databricks-metric-views`, `databricks-genie-agents`,
-  `databricks-unity-gateway`). Pass `--profile <profile>` explicitly on `databricks`
-  CLI commands. Prefer the Databricks-provided Genie One MCP
-  (`system.ai.genie_one_mcp`) when configured; otherwise confirm
-  `databricks genie ask --help` works before promising CLI validation (requires CLI
-  v1.9.0 or newer), and fall back to the Genie One UI when neither is available.
-- **Secondary — Workspace Genie Code (Agent mode).** You act with the invoking user's
-  Unity Catalog permissions through **Workspace Genie Code**'s native tools: running
-  SQL, reading Unity Catalog metadata, reading notebooks and workspace files, and any
-  managed MCP servers the user added. A terminal and the `databricks` CLI are not
-  guaranteed. Prefer the Databricks-provided Genie One MCP when it is available;
-  otherwise use the Genie One UI. Do not load `databricks-core` here unless you are
-  actually using the CLI; its profile-selection flow applies only to CLI runtimes.
-
-Inspect natively before asking: Unity Catalog and `INFORMATION_SCHEMA` metadata, Catalog
-Explorer definitions, workspace search, and read-only SQL. Route deeper inspection to
-the sibling skill that owns the surface (in **Genie Code CLI**, these Databricks skills
-are pre-installed under `~/.genie/skills/.system/`):
+Follow the runtime and safety contract in `SKILL.md`. Inspect natively before asking:
+Unity Catalog and `INFORMATION_SCHEMA`, Catalog Explorer, Discover, workspace search,
+and bounded read-only SQL. Route deeper inspection to the owning skill:
 
 | Evidence need | Route |
 |---|---|
-| CLI availability, auth, profiles, warehouse discovery (**Genie Code CLI** and other CLI runtimes) | `databricks-core` |
+| CLI availability, auth, profiles, warehouse discovery in `Genie Code CLI` | `databricks-core` |
 | Genie One validation through MCP | Genie One MCP (`system.ai.genie_one_mcp`); `databricks-unity-gateway` for setup or permissions |
 | Genie One question validation from the CLI | `databricks-data-discovery` (`databricks genie ask` with `--profile`, CLI v1.9.0+) |
 | Genie Agent configuration, benchmarks, eval runs, monitoring | `databricks-genie-agents` |
@@ -41,14 +19,8 @@ are pre-installed under `~/.genie/skills/.system/`):
 | Grants, tags, classification, row filters, column masks, system tables | `databricks-unity-catalog` |
 | Bounded read-only SQL for grain, freshness, keys, tags, and access | [inspection-queries.md](inspection-queries.md) |
 
-In **Workspace Genie Code** or other runtimes where a sibling skill is not installed,
-do not assume it can be routed to; fall back to native workspace tools or the workspace
-UI and say so in the card.
-
-Keep the assessment non-mutating for data and configuration in every runtime. Genie One
-tests necessarily create conversation, query-history, and audit records and consume the
-selected warehouse; keep them bounded and identify their session labels as assessment
-artifacts. Host auto-approval does not expand the assessment scope.
+In `Workspace Genie Code`, fall back to native workspace tools or the relevant UI when a
+sibling skill or CLI surface is unavailable, and record the limitation in the card.
 
 ## Collection order
 
@@ -138,8 +110,8 @@ Inspect:
 
 Draft Pages are available only in the Page owner's own Genie One conversations.
 Published Pages are available in every Genie One conversation and are cited in answers.
-Pages are Beta. Only the Page owner or a curator can edit or publish a draft; curator
-access is `MANAGE DISCOVER` at account scope or `MANAGE` on a domain or subdomain.
+Only the Page owner or a curator can edit or publish a draft; curator access is `MANAGE
+DISCOVER` at account scope or `MANAGE` on a domain or subdomain.
 Record whether a Page is draft or published and whether its intended audience can
 therefore retrieve it. Record preview or permission limitations separately from content
 gaps.
@@ -195,11 +167,11 @@ Represent each test case with:
 | Evidence state | `verified`, `user-declared`, or `unknown` for this result |
 | Owner | Person accountable for validation and follow-up |
 
-Genie One searches available Genie Agents first and answers from a matching Agent before
-it searches data assets and connected sources, and it prioritizes human-modeled context
-in Pages over inferred context. Record the path for every question. When an Agent answers,
-attribute the primary result to that Agent and inspect its citations or configuration
-before also crediting an underlying Page, Metric View, or source.
+Genie One selects relevant Agents, data assets, and connected sources and generally gives
+modeled knowledge, certified assets, curated Agents, and Pages more authority than learned
+context. Record the observed path for every question rather than assuming a fixed search
+order. When an Agent answers, attribute the primary result to that Agent and inspect its
+citations or configuration before also crediting an underlying Page, Metric View, or source.
 
 Capture results this way:
 
@@ -207,7 +179,7 @@ Capture results this way:
   Databricks sources; MCP Apps can render Ontology citations inline. Prefer on-behalf-of
   user authentication for persona testing and confirm the caller has `EXECUTE` on
   `system.ai.genie_one_mcp`. A service principal test represents only that principal.
-- CLI (**Genie Code CLI** and compatible CLI runtimes):
+- `Genie Code CLI`:
   `databricks genie ask --output json --profile <PROFILE>` returns status, answer text,
   and SQL tool calls when SQL ran. It has no structured citation field, but current
   responses can include Databricks source links in the answer text. Review those links
