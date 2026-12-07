@@ -16,7 +16,7 @@ Fix meaning at its authoritative layer rather than compensating with general ins
 | Grain, identity, freshness, or source logic | Pipeline or data model | `databricks-pipelines` or `databricks-jobs` |
 | Metadata, tags, certification, grants, or fine-grained controls | Unity Catalog | `databricks-unity-catalog` |
 | Measures, dimensions, filters, joins, or reusable KPI logic | Metric View | `databricks-metric-views` |
-| Cross-asset business concept or synonym | Unity Catalog Page | `Workspace Genie Code` or Discover |
+| Cross-asset business concept or synonym | Unity Catalog Page | [ontology-apis.md](ontology-apis.md), `Workspace Genie Code`, or Discover |
 | One table's purpose, use, sources, or caveats | Table metadata or Wiki | `databricks-unity-catalog`, `Workspace Genie Code`, or Catalog Explorer |
 | Stale Agent context, scope, or benchmark | Genie Agent | `databricks-genie-agents` |
 | Genie One answer or citation behavior | Genie One evaluation | `databricks-data-discovery`, Genie One MCP, or Genie One UI |
@@ -46,8 +46,12 @@ change reaches outside the declared scope, or the user declines it.
 - **Metric Views:** Use one governed definition for reusable KPIs. Add reviewed comments,
   display names, synonyms, and formats where useful. Validate generated SQL and results.
 - **Pages:** Use for authoritative concepts spanning assets. Confirm owner, Sources,
-  Related assets, and Domain. Draft and publication are separate review points because
-  publication changes retrieval visibility.
+  Related assets, and Domain. In `Genie Code CLI`, follow
+  [ontology-apis.md](ontology-apis.md) for API-backed drafts, updates, links, and read-back.
+  Draft and publication are separate review points because publication changes visibility.
+- **Domains:** Use the Domains API for hierarchy and resource metadata, but governed tags
+  for asset assignment. Treat Domain changes, tag assignment, and inherited impact as
+  separate approvals. Never default to forced deletion.
 - **Wikis:** Use for one table's context. Wikis remain Beta, inherit table-metadata
   visibility, and do not support customer-managed-key encryption. Keep sensitive content
   out and reconcile the Wiki with independent table comments.

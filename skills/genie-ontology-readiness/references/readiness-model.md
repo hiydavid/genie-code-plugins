@@ -104,9 +104,13 @@ For the pilot path, establish that:
 - Critical metrics expose useful agent metadata such as comments, display names,
   synonyms, and formats when relevant.
 - Ambiguous terms have owner-reviewed definitions and authoritative sources. Prefer
-  published Unity Catalog Pages for shared concepts.
+  published Unity Catalog Pages for shared concepts. When a Page is relied upon, verify
+  its Domain, owner, publication state, Sources, Related assets, and intended-persona
+  visibility through structured API or native workspace evidence.
 - Assets are grouped into an appropriate Domain or subdomain when the feature is
-  available and useful for scoping discovery.
+  available and useful for scoping discovery. Verify the hierarchy, accountable owners,
+  governed tag, and effective assignment of critical assets rather than inferring
+  membership from names.
 
 For a constrained pilot, a verified canonical definition outside a Metric View may be a
 condition rather than a blocker, but only with minimum evidence: a named owner, a dated

@@ -17,6 +17,7 @@ and bounded read-only SQL. Route deeper inspection to the owning skill:
 | Genie Agent configuration, benchmarks, eval runs, monitoring | `databricks-genie-agents` |
 | Metric View definitions, generated SQL | `databricks-metric-views` |
 | Grants, tags, classification, row filters, column masks, system tables | `databricks-unity-catalog` |
+| Domain hierarchy, Pages, asset links, and API-backed membership evidence | [ontology-apis.md](ontology-apis.md) plus `databricks-python-sdk` |
 | Bounded read-only SQL for grain, freshness, keys, tags, and access | [inspection-queries.md](inspection-queries.md) |
 
 In `Workspace Genie Code`, fall back to native workspace tools or the relevant UI when a
@@ -106,12 +107,14 @@ Inspect:
   preview unless the current workspace says so. On compliance-security-profile
   workspaces, Discover is disabled by default; if the required surface is unavailable,
   record the setting or access limitation and the resulting evidence gap
-- Page state, owner review, term definitions, Synonyms, Sources, and Related assets
+- Page state, owner review, term definitions, Synonyms, Sources, and Related assets;
+  prefer [ontology-apis.md](ontology-apis.md) when API permissions allow it and use
+  Discover or native workspace evidence as the fallback
 
 Draft Pages are available only in the Page owner's own Genie One conversations.
 Published Pages are available in every Genie One conversation and are cited in answers.
 Only the Page owner or a curator can edit or publish a draft; curator access is `MANAGE
-DISCOVER` at account scope or `MANAGE` on a domain or subdomain.
+DISCOVER` at account scope or `MANAGE DOMAIN` on a domain or subdomain.
 Record whether a Page is draft or published and whether its intended audience can
 therefore retrieve it. Record preview or permission limitations separately from content
 gaps.

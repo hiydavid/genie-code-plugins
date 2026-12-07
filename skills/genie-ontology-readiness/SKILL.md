@@ -18,9 +18,11 @@ as a scoped trust model, not an estate-wide certification.
 
 Load `databricks-core` and `databricks-data-discovery` in `Genie Code CLI`. Load
 `databricks-unity-catalog`, `databricks-metric-views`, `databricks-genie-agents`, or
-`databricks-unity-gateway` only for their owned surfaces. Current official documentation,
-live workspace behavior, and API schemas take precedence over stale installed guidance;
-record unresolved conflicts as unknowns.
+`databricks-unity-gateway` only for their owned surfaces. Load `databricks-python-sdk`
+when using the Domains, Knowledge, Page asset-link, or entity-tag assignment APIs in
+[ontology-apis.md](references/ontology-apis.md). Current official documentation, live
+workspace behavior, and API schemas take precedence over stale installed guidance; record
+unresolved conflicts as unknowns.
 
 ## Runtime and safety
 
@@ -49,7 +51,8 @@ behavior. Missing access or unavailable evidence is `unknown`, never a pass.
    expected facts, authoritative sources, acceptance criteria, and accountable owners.
 2. Read [evidence-collection.md](references/evidence-collection.md), inventory discoverable
    evidence before asking the user, and use [inspection-queries.md](references/inspection-queries.md)
-   only for bounded checks that materially resolve a criterion.
+   only for bounded checks that materially resolve a criterion. Prefer structured read-only
+   Domain and Page API evidence when permissions allow it.
 3. Assess in dependency order: physical data, metadata, business semantics, context-rich
    assets, governance, then evaluation and improvement.
 4. Read [readiness-model.md](references/readiness-model.md). Apply its mandatory criteria,
