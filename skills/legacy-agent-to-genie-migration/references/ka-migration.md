@@ -12,10 +12,6 @@ Verify current behavior against the cloud-specific versions of these official pa
 - [Analyze files in volumes with Genie Agents](https://docs.databricks.com/aws/en/genie-agents/volumes)
 - [Genie Agents API](https://docs.databricks.com/aws/en/genie-agents/conversation-api)
 
-Official documentation, live API schemas, workspace feature availability, and observed
-behavior take precedence over this starting map. Record inspected versions and unresolved
-conflicts as unknowns.
-
 ## Read-only inspection
 
 Inspect every knowledge source and distinguish:
@@ -100,5 +96,3 @@ mutation and is not implied by either build strategy.
   counts, total serialized payload, and workspace volume count.
 - Verify document indexing, Agent-mode APIs, cloud, region, cross-Geo, compliance,
   warehouse, Agent, and volume permissions.
-- Never treat successful target creation or one fluent document answer as behavioral
-  parity.

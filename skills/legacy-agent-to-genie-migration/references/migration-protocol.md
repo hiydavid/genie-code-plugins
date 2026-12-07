@@ -179,6 +179,10 @@ acceptance questions, but keep them independent of target instructions and sampl
 questions. If no examples exist, define at least one representative question for each
 required source or capability with the user or an authoritative owner.
 
+Successful creation or one fluent answer is not behavioral parity. Apply the selected
+mode guide's current source, topology, limit, availability, and Agent-mode checks in
+addition to the shared validation below.
+
 For every case, record:
 
 - question ID and required capability

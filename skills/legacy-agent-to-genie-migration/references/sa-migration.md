@@ -12,10 +12,6 @@ Verify current behavior against the cloud-specific versions of these official pa
 - [Connect tools and external sources to Genie Agents](https://docs.databricks.com/aws/en/genie-agents/external-tools)
 - [Genie Agents API](https://docs.databricks.com/aws/en/genie-agents/conversation-api)
 
-Official documentation, live API schemas, workspace feature availability, and observed
-behavior take precedence over this starting map. Record inspected versions and unresolved
-conflicts as unknowns.
-
 ## Read-only inspection
 
 Inspect every tool recursively enough to classify it without mutating dependencies or
@@ -108,5 +104,5 @@ rebuild envelope hash and complete read-back verification.
   connection permissions.
 - Verify supported MCP services and whether configuration is available to `Genie Code CLI`
   through the Databricks CLI or API, or requires a bounded `Workspace Genie Code` handoff.
-- Never flatten independent domains merely to avoid sub-agents, convert an unsupported
-  tool into a textual promise, or treat successful root creation as behavioral parity.
+- Never flatten independent domains merely to avoid sub-agents or convert an unsupported
+  tool into a textual promise.
