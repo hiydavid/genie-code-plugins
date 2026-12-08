@@ -19,6 +19,7 @@ and bounded read-only SQL. Route deeper inspection to the owning skill:
 | Grants, tags, classification, row filters, column masks, system tables | `databricks-unity-catalog` |
 | Domain hierarchy, Pages, asset links, and API-backed membership evidence | [ontology-apis.md](ontology-apis.md) plus `databricks-python-sdk` |
 | Bounded read-only SQL for grain, freshness, keys, tags, and access | [inspection-queries.md](inspection-queries.md) |
+| Source resolution, batching, provenance, coverage, and repeat comparisons | [evidence-execution.md](evidence-execution.md) |
 
 In `Workspace Genie Code`, fall back to native workspace tools or the relevant UI when a
 sibling skill or CLI surface is unavailable, and record the limitation in the card.
@@ -27,7 +28,9 @@ sibling skill or CLI surface is unavailable, and record the limitation in the ca
 
 1. Inspect assets and evaluation artifacts already named by the user.
 2. Discover adjacent objects needed to understand grain, joins, authority, and access.
-3. Run read-only metadata or aggregate queries when they materially resolve a criterion.
+3. Resolve sources and run read-only metadata or aggregate queries when they materially
+   resolve a criterion; follow [evidence-execution.md](evidence-execution.md) for safe quoting,
+   batching, and provenance.
 4. Ask the accountable user or owner for business intent that cannot be inferred.
 5. Mark anything still unresolved as `unknown` with a concrete validation request.
 

@@ -31,6 +31,14 @@ values. Use `None` only for a checked empty section and `Unknown` when evidence 
 ## Evidence Scope Searched
 <Catalogs, schemas, workspace folders, terms, and surfaces inspected.>
 
+## Scoped Coverage
+| Population | In scope | Inspected | Satisfied | Unknown | Scope note |
+|---|---:|---:|---:|---:|---|
+
+<Use descriptive counts only for critical sources, fields, definitions, relationships,
+personas, and representative questions. Do not calculate a readiness score or apply a
+universal percentage threshold.>
+
 ## Unknowns Requiring Validation
 <Missing evidence, validator, and impact.>
 
@@ -41,8 +49,16 @@ values. Use `None` only for a checked empty section and `Unknown` when evidence 
 
 ## Recommended Next Action
 <One smallest, highest-impact action and its success check.>
+
+## Changes Since Prior Assessment
+<Include only when a prior compatible card or snapshot was supplied. Separate improvements,
+regressions, newly assessed evidence, resolved findings, stale evidence, and scope changes.>
 ```
 
 Every blocker must name the object, observation, evidence state, impact, and owning layer.
 Every condition must name its guardrail, owner, and review trigger. A “no conflict found”
 claim must state the searched scope.
+
+Coverage is explanatory, not dispositive: one critical verified failure can still yield
+`Not ready` regardless of high coverage. Follow
+[evidence-execution.md](evidence-execution.md) for provenance and repeat comparisons.

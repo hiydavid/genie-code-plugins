@@ -49,10 +49,12 @@ behavior. Missing access or unavailable evidence is `unknown`, never a pass.
 1. Define the business domain, recurring workflow, `pilot` or `expand` target, materially
    different permission personas, critical concepts and sources, representative questions,
    expected facts, authoritative sources, acceptance criteria, and accountable owners.
-2. Read [evidence-collection.md](references/evidence-collection.md), inventory discoverable
-   evidence before asking the user, and use [inspection-queries.md](references/inspection-queries.md)
-   only for bounded checks that materially resolve a criterion. Prefer structured read-only
-   Domain and Page API evidence when permissions allow it.
+2. Read [evidence-collection.md](references/evidence-collection.md) and
+   [evidence-execution.md](references/evidence-execution.md), inventory discoverable evidence
+   before asking the user, resolve metadata sources once, and use
+   [inspection-queries.md](references/inspection-queries.md) only for bounded checks that
+   materially resolve a criterion. Prefer structured read-only Domain and Page API evidence
+   when permissions allow it. Preserve query and API provenance for every material finding.
 3. Assess in dependency order: physical data, metadata, business semantics, context-rich
    assets, governance, then evaluation and improvement.
 4. Read [readiness-model.md](references/readiness-model.md). Apply its mandatory criteria,
@@ -64,7 +66,9 @@ behavior. Missing access or unavailable evidence is `unknown`, never a pass.
    certified assets, curated Agents, and Pages generally take precedence over learned
    context, but citations and observed behavior determine what actually answered.
 6. Return [readiness-card.md](references/readiness-card.md) with evidence for every blocker
-   and condition, the searched scope, and the smallest next action.
+   and condition, the searched scope, descriptive scoped coverage, and the smallest next
+   action. When a prior compatible card or snapshot is supplied, also return a deterministic
+   structural comparison; do not create or persist a snapshot unless explicitly requested.
 
 Keep the initial scope narrow. Model the critical head deliberately, use governed Metric
 Views for reusable KPIs, Pages for cross-asset business concepts, Wikis for table-specific

@@ -11,6 +11,12 @@ Always filter on the catalog and schema; unfiltered `INFORMATION_SCHEMA` scans a
 and out of scope. Results are privilege-filtered, so an absent row proves absence only
 within the objects the assessor can see.
 
+Before interpolating discovered identifiers or running a metadata scan across multiple
+catalogs, follow the source-resolution, quoting, and batching rules in
+[evidence-execution.md](evidence-execution.md). Record the executed query or API operation
+and its scope with the resulting evidence; the templates below are not provenance by
+themselves.
+
 ## Layer 0: Physical data foundation
 
 Grain uniqueness at the declared key:
