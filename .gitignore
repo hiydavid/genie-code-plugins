@@ -12,3 +12,4 @@ __pycache__/
 .pi
 .dsh
 .isaac/
+.cursor/
