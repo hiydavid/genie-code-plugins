@@ -2,7 +2,7 @@
 
 **Working name:** `genie-trace-analytics-eval`  
 **Proposed shape:** `Genie Code CLI` skill + deterministic local Python helpers (`Workspace Genie Code` fallback); optional companion DAB later for shared long-term rollups  
-**Status:** Shaping — merges former Idea 1 (Multi-Turn Conversation Evaluation) and Idea 2 (Workspace-Wide Usage Analytics) around Unity Gateway unified tracing
+**Status:** Core skill shipped as [`genie-trace-analytics-eval`](../skills/genie-trace-analytics-eval/); optional replay and companion DAB remain deferred
 
 ---
 

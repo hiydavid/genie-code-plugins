@@ -1,0 +1,5 @@
+interface:
+  display_name: "Genie Trace Analytics and Evaluation"
+  short_description: "Analyze Genie traces and evaluate conversations"
+  default_prompt: "Use $genie-trace-analytics-eval with Databricks CLI profile <profile> to analyze bounded Genie traces from <catalog.schema.otel_spans> over <UTC time window>, select a <cohort> cohort, and return a privacy-safe analytics or evaluation scorecard."
+
