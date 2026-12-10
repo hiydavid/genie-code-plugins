@@ -37,7 +37,6 @@ When authoring or updating skills, scripts, and MCP instructions:
   - `agents/openai.yaml` — Agent UI/launcher metadata (`interface.display_name`, `interface.short_description`, `interface.default_prompt`).
 - [`mcp/`](./mcp/) — Self-contained MCP server plugins (`mcp/<name>/`) with their own `pyproject.toml`, `requirements.txt`, `server/`, and `tests/`.
 - [`ideas/`](./ideas/) — Exploratory design docs and [`ideas/README.md`](./ideas/README.md).
-- [`CLI_PLAN.md`](./CLI_PLAN.md) — Active migration plan tracking CLI-first updates across this repository.
 
 ## Safety & Approval Guardrails
 
